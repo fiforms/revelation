@@ -479,6 +479,7 @@ Choose a theme css file from the table below for the `theme` value in YAML. All 
 | amethyst.css | Dark deep-purple diagonal gradient with silver gradient lettering; Quicksand body, Glass Antiqua (H1), Playfair Display SC (H3), Beau Rivage script (H2/H4) with soft lilac glow | light-on-dark |
 | bonbon.css | Sweet candy-shop theme: strawberry/mint glows, sprinkle dots, scalloped icing edges; Quicksand body, Glass Antiqua (H1), Playfair Display SC (H3), Beau Rivage script (H2/H4), heart bullets | dark-on-light |
 | pastel.css | Light diagonal gradient of pastel bands with hard accent lines; Quicksand body, Playfair Display SC (H1/H3), Cormorant italic (H2/H4) | dark-on-light |
+| illuminated.css | Light counterpart to Gold Serif: deep maroon lettering with a cream halo on vellum with gold-leaf rules; same fonts as gold_serif | dark-on-light |
 | serif.css | Light cream background; elegant Palatino serif headings | dark-on-light |
 | simple.css | Clean white; condensed News Cycle headings | dark-on-light |
 | starter.css | Plain white base for custom styling: Arial/Helvetica text, normal and bold weights only, no shadows, no text transforms, no imported fonts; dark-blue links | dark-on-light |
