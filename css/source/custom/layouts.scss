@@ -8,12 +8,14 @@
 // pattern is painted on each slide's own Reveal background layer instead of the single
 // .reveal-viewport behind all of them. Otherwise, during a crossfade between two media
 // backgrounds the partially transparent layers let the pattern show through.
-// Slides with any data-background-* get no pattern (Reveal sets data-background-hash);
-// the viewport falls back to the solid $base colour. --r-background keeps the full
+// Slides with any data-background-* get no pattern (Reveal sets data-background-hash).
+// Layers without one are tagged data-background-hash="rv-plain" at runtime
+// (markPlainBackgrounds in js/presentation-bootstrap.js) so Reveal doesn't crossfade
+// between two plain slides. The viewport falls back to the solid $base colour. --r-background keeps the full
 // pattern for contexts without Reveal layers (handout, thumbnails).
 @mixin pattern-background($pattern, $base) {
   .reveal-viewport { background: $base; }
-  .reveal .slide-background:not([data-background-hash]):not(.stack) { background: $pattern; }
+  .reveal .slide-background:not(.stack):is(:not([data-background-hash]), [data-background-hash="rv-plain"]) { background: $pattern; }
 }
 
 .reveal {
