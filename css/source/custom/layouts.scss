@@ -4,6 +4,18 @@
 
 @import "./text-colors.scss";
 
+// Themes whose $background is a distinctive pattern (bars, gradients) call this so the
+// pattern is painted on each slide's own Reveal background layer instead of the single
+// .reveal-viewport behind all of them. Otherwise, during a crossfade between two media
+// backgrounds the partially transparent layers let the pattern show through.
+// Slides with any data-background-* get no pattern (Reveal sets data-background-hash);
+// the viewport falls back to the solid $base colour. --r-background keeps the full
+// pattern for contexts without Reveal layers (handout, thumbnails).
+@mixin pattern-background($pattern, $base) {
+  .reveal-viewport { background: $base; }
+  .reveal .slide-background:not([data-background-hash]):not(.stack) { background: $pattern; }
+}
+
 .reveal {
   @include rv-text-colors-light;
 
