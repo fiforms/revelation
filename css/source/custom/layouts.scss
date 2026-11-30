@@ -12,10 +12,13 @@
 // Layers without one are tagged data-background-hash="rv-plain" at runtime
 // (markPlainBackgrounds in js/presentation-bootstrap.js) so Reveal doesn't crossfade
 // between two plain slides. The viewport falls back to the solid $base colour. --r-background keeps the full
-// pattern for contexts without Reveal layers (handout, thumbnails).
+// pattern for contexts without Reveal layers (handout, thumbnails). The layers paint
+// var(--r-background) rather than the compiled-in $pattern, so a presentation's Style
+// Editor background (:root { --r-background: ... }, see http_admin/create/style-block.js)
+// replaces the theme pattern; the fixed $base still sits behind media crossfades.
 @mixin pattern-background($pattern, $base) {
   .reveal-viewport { background: $base; }
-  .reveal .slide-background:not(.stack):is(:not([data-background-hash]), [data-background-hash="rv-plain"]) { background: $pattern; }
+  .reveal .slide-background:not(.stack):is(:not([data-background-hash]), [data-background-hash="rv-plain"]) { background: var(--r-background, #{$pattern}); }
 }
 
 .reveal {
