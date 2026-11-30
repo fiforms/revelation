@@ -54,6 +54,19 @@ const { createPresenterPluginsBroker } = require('./server/presenter-plugins-bro
 const { createRevealRemoteBroker } = require('./server/reveal-remote-broker.js');
 const { configurePublicRelayServer } = require('./server/public-relay.js');
 
+// Cache-Control for media served from the presentations tree (video/audio/images).
+//  - shared `_media` library: content-addressed (md5 + ext), so a given name never changes -> 1 year, immutable.
+//  - media beside a presentation (user-named, editable): 1 hour, so edits show up after a short wait.
+// Returns null for non-media files so they keep serve-static's default headers.
+const MEDIA_EXT_RE = /\.(mp4|m4v|webm|ogv|mov|mp3|m4a|ogg|opus|wav|flac|png|jpe?g|gif|webp|avif|svg)$/i;
+function mediaCacheControl(filePath) {
+  if (!MEDIA_EXT_RE.test(filePath)) return null;
+  const inLibrary = filePath.split(path.sep).includes('_media');
+  return inLibrary
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=3600';
+}
+
 function getLocalIp() {
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
@@ -347,6 +360,12 @@ function createRevelationPlugin(options = {}) {
             {
               index: false,
               fallthrough: true,
+              // serve-static defaults to `max-age=0`, which makes Chromium revalidate media on every
+              // seek/loop/re-request. Give media real cache lifetimes (see mediaCacheControl).
+              setHeaders: (res, filePath) => {
+                const cc = mediaCacheControl(filePath);
+                if (cc) res.setHeader('Cache-Control', cc);
+              }
             }
           )
         );
