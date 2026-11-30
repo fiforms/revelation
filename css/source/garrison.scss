@@ -78,6 +78,9 @@ $selection-color: #fff;
 
 @import "reveal.js/css/theme/template/theme";
 
+// Pattern lives on each slide's background layer so media crossfades don't show it
+@include pattern-background($background, $background-color);
+
 .reveal .slides {
     font-weight: 400;
     color: $ash;

@@ -72,6 +72,9 @@ $heading4-size: 2.0em;
 
 @import "reveal.js/css/theme/template/theme";
 
+// Pattern lives on each slide's background layer so media crossfades don't show the bars
+@include pattern-background($background, $background-color);
+
 #fixed-overlay-wrapper {
     background: rgba(0, 0, 0, 0.2);
     color: white;

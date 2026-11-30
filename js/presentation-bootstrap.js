@@ -430,6 +430,22 @@ export async function loadAndPreprocessMarkdown(deck, selectedFile = null) {
   // Per-slide data-auto-animate-easing may also use preset names.
   deck.on('ready', () => resolveSlideEasings());
 
+  // Give every slide that has no background of its own the same background hash.
+  // Reveal skips the background crossfade between layers with identical hashes, so
+  // theme patterns painted on plain slides' layers (see pattern-background() in
+  // css/source/custom/layouts.scss) stay static between plain slides instead of
+  // dipping mid-fade. Layers with a real background keep their own hash.
+  const markPlainBackgrounds = () => {
+    document.querySelectorAll('.reveal .backgrounds .slide-background:not(.stack)').forEach((layer) => {
+      if (!layer.hasAttribute('data-background-hash')) {
+        layer.setAttribute('data-background-hash', 'rv-plain');
+      }
+    });
+  };
+  deck.on('ready', markPlainBackgrounds);
+  deck.on('sync', markPlainBackgrounds);
+  deck.on('slidesync', markPlainBackgrounds);
+
   deck.on('ready', () => {
     // Defense-in-depth: Reveal's markdown plugin renders slide HTML straight into
     // the document via innerHTML, so re-sanitize the rendered tree to strip any
