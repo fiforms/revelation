@@ -980,6 +980,9 @@ export function initVideoSync(deck, remotePlugin) {
       };
       deck.on('ready', e => stripControls(e.currentSlide));
       deck.on('slidechanged', e => stripControls(e.currentSlide));
+      // initVideoSync runs from the deck's own 'ready' handler, so that event has already fired:
+      // handle the starting slide now (a one-slide deck never gets 'slidechanged').
+      stripControls(deck.getCurrentSlide());
     }
 
     remotePlugin.onMessage('video-command', (data) => {
@@ -1027,6 +1030,8 @@ export function initVideoSync(deck, remotePlugin) {
 
     deck.on('ready', e => wireVideoSync(e.currentSlide));
     deck.on('slidechanged', e => wireVideoSync(e.currentSlide));
+    // Same as above: 'ready' has already fired, so wire the starting slide directly.
+    wireVideoSync(deck.getCurrentSlide());
   }
 }
 
