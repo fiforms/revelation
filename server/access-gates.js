@@ -7,7 +7,15 @@
 //                              allow-same-origin) is honoured only from loopback, except /peer/*;
 //                              loopback OPTIONS preflights are answered 204.
 //   createIndexJsonGate()      any path ending /index.json (presentations + _media) is loopback only.
+//                              Compared AFTER percent-decoding (serve-static decodes before it opens
+//                              the file, so `index%2Ejson` would otherwise slip past), with `\` as a
+//                              separator, and with the names Windows treats as the same file
+//                              (`index.json.`, `index.json `, `index.json::$DATA`) folded in.
 //   createAdminGate()          /admin (the wrapper's http_admin pages) is loopback only.
+//   createOpenInEditorBlock()  404s Vite's built-in /__open-in-editor for everyone. Vite mounts it
+//                              after plugin middlewares with no auth; it spawns an editor process (and
+//                              on Windows a synchronous PowerShell probe) for any existing file, and a
+//                              plain <img> GET from any web page reaches it. Must be mounted first.
 // Mounted by vite.plugins.js in the order documented in its header.
 const { isLoopbackAddress, normalizeRemoteAddress } = require('./network');
 
@@ -29,14 +37,34 @@ function createSandboxOriginGate() {
   };
 }
 
+// The request pathname as the static handlers will see it: percent-decoded and lower-cased.
+// Falls back to the raw pathname when it does not decode (the static handlers answer 400 to those).
+// Returns '' for an unparseable URL.
+function decodedPathname(url) {
+  let pathname = '';
+  try {
+    pathname = new URL(url || '', 'http://localhost').pathname;
+  } catch (_) {
+    return '';
+  }
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch (_) { /* malformed escape — keep the raw form */ }
+  return pathname.toLowerCase();
+}
+
+// True when the last path segment names index.json, as any of our platforms would open it.
+function isIndexJsonPath(pathname) {
+  const segments = pathname.split(/[\\/]+/).filter(Boolean);
+  const last = (segments[segments.length - 1] || '')
+    .replace(/:.*$/, '')        // NTFS alternate data stream: index.json::$DATA
+    .replace(/[. ]+$/, '');     // Windows drops trailing dots and spaces
+  return last === 'index.json';
+}
+
 function createIndexJsonGate() {
   return (req, res, next) => {
-    let parsedPathname = '';
-    try {
-      parsedPathname = new URL(req.url || '', 'http://localhost').pathname.toLowerCase();
-    } catch (_) { /* malformed URL — let it fall through */ }
-
-    if (parsedPathname.endsWith('/index.json')) {
+    if (isIndexJsonPath(decodedPathname(req.url))) {
       const isLocalhost = isLoopbackAddress(req.socket?.remoteAddress);
 
       if (!isLocalhost) {
@@ -63,4 +91,18 @@ function createAdminGate() {
   };
 }
 
-module.exports = { createSandboxOriginGate, createIndexJsonGate, createAdminGate };
+const OPEN_IN_EDITOR_PATH = '/__open-in-editor';
+
+function createOpenInEditorBlock() {
+  return (req, res, next) => {
+    // Connect matches mount paths case-insensitively; decoding as well costs nothing.
+    if (!decodedPathname(req.url).startsWith(OPEN_IN_EDITOR_PATH)) return next();
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('404 Not Found');
+  };
+}
+
+module.exports = {
+  createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock,
+  isIndexJsonPath, decodedPathname
+};

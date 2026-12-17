@@ -12,6 +12,7 @@
 //   server/media-share.js ........... /media-share/<token> (tokens registered by Electron)
 //   server/thumbnails.js ............ /thumbs_<key>/ (ffmpeg) and the legacy .webp fallback
 //   server/access-gates.js .......... the loopback-only gates (sandbox origin, index.json, /admin)
+//                                     and the /__open-in-editor block
 //   server/presenter-plugins-broker.js  /presenter-plugins-socket
 //   server/reveal-remote-broker.js ...  /socket.io (Reveal Remote)
 //   server/public-relay.js .......... public relay mode
@@ -49,7 +50,7 @@ const { createPresentationIndex, createIndexRoute } = require('./server/presenta
 const { createPresentationWatcher, DEFAULT_DEBOUNCE_MS } = require('./server/presentation-watcher.js');
 const { createMediaShare } = require('./server/media-share.js');
 const { createThumbsMiddleware, createLegacyThumbnailFallback } = require('./server/thumbnails.js');
-const { createSandboxOriginGate, createIndexJsonGate, createAdminGate } = require('./server/access-gates.js');
+const { createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock } = require('./server/access-gates.js');
 const { createPresenterPluginsBroker } = require('./server/presenter-plugins-broker.js');
 const { createRevealRemoteBroker } = require('./server/reveal-remote-broker.js');
 const { configurePublicRelayServer } = require('./server/public-relay.js');
@@ -112,6 +113,7 @@ function computeNotesViewScriptHash() {
 // configureServer:   builds the middleware stack. Order matters; registration order is:
 //
 //   #  route / purpose                                         trust gate
+//   0  /__open-in-editor  (Vite built-in, spawns an editor)   404 for everyone
 //   1  sandbox-origin gate: `Origin: null` from non-loopback   403 unless loopback or /peer/*
 //      -> 403; loopback OPTIONS -> 204 (builder preview iframe)
 //   2  /media-share/<48-hex token>  Range-capable file stream   T2: 192-bit token from the
@@ -132,7 +134,8 @@ function computeNotesViewScriptHash() {
 //   8  peerServer.middleware: /peer/status (loopback), /peer/public-key, /peer/auth-nonce,
 //      /peer/pair (PIN), /peer/challenge + /peer/socket-info (follower signature)
 //                                                              all 403 unless mdnsPublish
-//   9  any path ending /index.json (presentations + _media)     T0: loopback only
+//   9  any path ending /index.json (presentations + _media)     T0: loopback only (checked
+//      after percent-decoding; Windows name aliases included)
 //  10  GUI mode only: <presentationsWebPath>/index.json served  (behind gate 9)
 //      from the userData cache (`[]` if transiently missing)
 //  11  <presentationsWebPath>/_media/*.thumbnail.jpg -> legacy  T1: key in path
@@ -220,6 +223,9 @@ function createRevelationPlugin(options = {}) {
       await runtime?.close();
     },
     configureServer(server) {
+      // Before anything else, in every mode: Vite registers /__open-in-editor after the plugin
+      // middlewares, unauthenticated. See server/access-gates.js.
+      server.middlewares.use(createOpenInEditorBlock());
       const rt = getRuntime();
       const { config, index, mediaShare, presenterPlugins, revealRemote, peerServer } = rt;
       rt.attachParentPort();

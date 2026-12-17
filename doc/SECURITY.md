@@ -131,7 +131,8 @@ part of the model, not a gap in it.
 | `/presentations_<key>/**` | T1 | key in path |
 | `/plugins_<key>/**` | T1 | custom-path mode only; key in path — **serves server-side plugin source** (F7, open) |
 | `/thumbs_<key>/**` | T1 | custom-path mode only; key in path — **spawns ffmpeg**: image/video files inside the presentations dir only, 2 at a time, 200 queued, 30 s limit |
-| `**/index.json` | T0 | loopback; also covers `_media/index.json`, so followers cannot read the media index and lose the high-quality variant lookup |
+| `/__open-in-editor` | nobody | Vite built-in that spawns an editor on the host; 404 for every client (first middleware, `createOpenInEditorBlock` in `server/access-gates.js`) |
+| `**/index.json` | T0 | loopback, compared after percent-decoding and with Windows name aliases (`index.json.`, `::$DATA`) folded in; also covers `_media/index.json`, so followers cannot read the media index and lose the high-quality variant lookup |
 | `/admin/**` | T0 | loopback; custom-path mode only |
 | `/peer/status` | T0 | loopback + `mdnsPublish` |
 | `/peer/public-key` | T3 | `mdnsPublish` only — public by design, same data mDNS broadcasts |

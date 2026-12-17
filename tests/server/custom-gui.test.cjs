@@ -93,6 +93,9 @@ test('index.json and _media/index.json are refused to non-loopback clients', asy
   assert.strictEqual((await fetch(lan('/_media/index.json'))).status, 403);
   assert.strictEqual((await fetch(lan('/INDEX.JSON'))).status, 403, 'case-insensitive');
   assert.strictEqual((await fetch(pres('/index.json'))).status, 200, 'loopback still allowed');
+  for (const p of ['/index%2Ejson', '/%69ndex.json', '/_media/index%2Ejson', '/_media%2Findex.json']) {
+    assert.strictEqual((await fetch(lan(p))).status, 403, `${p} (percent-encoded) must be refused too`);
+  }
 });
 
 test('sandbox origin (Origin: null) is only honoured from loopback', async (t) => {
@@ -293,4 +296,15 @@ test('_media/index.json is built from the *.json sidecar files', async () => {
     try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* not written yet */ }
   }
   assert.strictEqual(data?.clip?.title, 'Clip');
+});
+
+test("Vite's /__open-in-editor is 404 from loopback and the LAN", async () => {
+  // The file does not exist, so even if the block regressed no editor would start; Vite would
+  // still answer 200 (empty body), which is what this catches.
+  const q = '/__open-in-editor?file=/nonexistent-revelation-test-file';
+  for (const base of [srv.base, srv.lanUrl].filter(Boolean)) {
+    for (const p of [q, '/__OPEN-IN-EDITOR?file=x', '/__open-in-%65ditor?file=x']) {
+      assert.strictEqual((await fetch(`${base}${p}`)).status, 404, `${base}${p}`);
+    }
+  }
 });

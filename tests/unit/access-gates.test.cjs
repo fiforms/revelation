@@ -2,7 +2,7 @@
 // address can be tested (including ones this machine could never connect from).
 const test = require('node:test');
 const assert = require('node:assert');
-const { createSandboxOriginGate, createIndexJsonGate, createAdminGate } = require('../../server/access-gates.js');
+const { createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock } = require('../../server/access-gates.js');
 
 function run(gate, { url = '/', method = 'GET', origin, address }) {
   const result = { next: false, status: null, body: '', headers: {} };
@@ -69,6 +69,29 @@ test('index.json gate: any path ending /index.json is loopback only, case-insens
   }
 });
 
+test('index.json gate: percent-encoded, backslash and Windows-alias spellings are caught too', () => {
+  // serve-static decodes the path before opening the file, and Windows opens `index.json.`,
+  // `index.json ` and `index.json::$DATA` as index.json, so each of these would reach the file.
+  const gate = createIndexJsonGate();
+  const urls = [
+    '/presentations_k/index%2Ejson', '/presentations_k/index%2ejson', '/presentations_k/%69ndex.json',
+    '/presentations_k/_media/index%2Ejson', '/presentations_k/_media%2Findex.json', '/presentations_k/_media%5Cindex.json',
+    '/presentations_k/index.json.', '/presentations_k/index.json%2E', '/presentations_k/index.json%20', '/presentations_k/index.json.%20.',
+    '/presentations_k/index.json::$DATA', '/presentations_k/index.json%3A%3A%24DATA', '/presentations_k/INDEX%2EJSON',
+    '/presentations_k/index.json/', '/presentations_k/_media/index.json//'
+  ];
+  for (const url of urls) {
+    for (const address of REMOTE) assert.strictEqual(run(gate, { url, address }).status, 403, `${address} ${url}`);
+    for (const address of LOOPBACK) assert.strictEqual(run(gate, { url, address }).next, true, `${address} ${url}`);
+  }
+});
+
+test('index.json gate: a malformed escape is checked in its raw form and does not throw', () => {
+  const gate = createIndexJsonGate();
+  assert.strictEqual(run(gate, { url: '/a/%E0%A4%A/index.json', address: '10.0.0.5' }).status, 403);
+  assert.strictEqual(run(gate, { url: '/a/%E0%A4%A/other.json', address: '10.0.0.5' }).next, true);
+});
+
 test('index.json gate: a protocol-relative target (//index.json) is read as host "index.json" and slips past', () => {
   // Documents a parser divergence, not a leak: new URL('//index.json', base) has pathname '/', so the
   // gate does not see an index.json path. Nothing is served at that path today. If a gate were ever
@@ -79,7 +102,7 @@ test('index.json gate: a protocol-relative target (//index.json) is read as host
 
 test('index.json gate: other paths and look-alikes pass', () => {
   const gate = createIndexJsonGate();
-  for (const url of ['/presentation.html', '/index.json.bak', '/xindex.json2', '/a/index.jsonx', '/index.html', '/']) {
+  for (const url of ['/presentation.html', '/index.json.bak', '/xindex.json2', '/a/index.jsonx', '/index.html', '/', '/a/index%2Ejsonx', '/a/index.json/x']) {
     assert.strictEqual(run(gate, { url, address: '10.0.0.5' }).next, true, url);
   }
 });
@@ -88,6 +111,24 @@ test('index.json gate: a malformed URL does not throw and is not blocked by this
   const gate = createIndexJsonGate();
   assert.strictEqual(run(gate, { url: 'http://[bad', address: '10.0.0.5' }).next, true);
   assert.strictEqual(run(gate, { url: undefined, address: '10.0.0.5' }).next, true);
+});
+
+test('open-in-editor block: Vite\'s /__open-in-editor is 404 for every address and spelling', () => {
+  const gate = createOpenInEditorBlock();
+  const urls = [
+    '/__open-in-editor?file=/etc/hosts', '/__open-in-editor', '/__open-in-editor/', '/__OPEN-IN-EDITOR?file=x',
+    '/__open-in-%65ditor?file=x', 'http://evil.test/__open-in-editor?file=x'
+  ];
+  for (const url of urls) {
+    for (const address of [...LOOPBACK, ...REMOTE]) {
+      const r = run(gate, { url, address });
+      assert.strictEqual(r.status, 404, `${address} ${url}`);
+      assert.strictEqual(r.next, false);
+    }
+  }
+  for (const url of ['/', '/presentation.html', '/__open', '/x/__open-in-editor', 'http://[bad']) {
+    assert.strictEqual(run(gate, { url, address: '10.0.0.5' }).next, true, url);
+  }
 });
 
 test('admin gate: loopback only', () => {
