@@ -258,7 +258,14 @@ test('status is a cursor-based event feed, and loopback-only', async (t) => {
   assert.deepStrictEqual(next.events.map((e) => e.type), ['follower-paired']);
   assert.ok(next.lastEventId > first.lastEventId);
 
-  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal);
+  // DNS rebinding: a loopback socket carrying a web page's own hostname. fetch() cannot set Host.
+  const rebound = await new Promise((resolve, reject) => {
+    require('http').get({ host: '127.0.0.1', port: server.address().port, path: '/peer/status', headers: { host: 'attacker.example' } },
+      (r) => { r.resume(); r.on('end', () => resolve(r.statusCode)); }).on('error', reject);
+  });
+  assert.strictEqual(rebound, 403, 'a foreign Host is refused even from loopback');
+
+  const lan =Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal);
   if (!lan) return t.skip('no non-loopback IPv4 interface on this machine');
   const res = await fetch(`http://${lan.address}:${server.address().port}/peer/status`);
   assert.strictEqual(res.status, 403);

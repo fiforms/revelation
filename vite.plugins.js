@@ -114,8 +114,8 @@ function computeNotesViewScriptHash() {
 //
 //   #  route / purpose                                         trust gate
 //   0  /__open-in-editor  (Vite built-in, spawns an editor)   404 for everyone
-//   1  sandbox-origin gate: `Origin: null` from non-loopback   403 unless loopback or /peer/*
-//      -> 403; loopback OPTIONS -> 204 (builder preview iframe)
+//   1  sandbox-origin gate: `Origin: null` -> 403            403 everywhere except /peer/*
+//      (nothing in the app sends it; any website can)
 //   2  /media-share/<48-hex token>  Range-capable file stream   T2: 192-bit token from the
 //      (tokens registered by Electron via parentPort)           registry (random path secret)
 //   3  /css/reveal.js/dist  (reveal.css for offline/export)    none (static)
@@ -246,7 +246,7 @@ function createRevelationPlugin(options = {}) {
       index.safeGenerate('configureServer');
       index.generateMediaIndex();
 
-      // Support sandboxed builder preview iframes (Origin: null) loading module assets.
+      // Refuse opaque (sandboxed-iframe) origins; see server/access-gates.js.
       server.middlewares.use(createSandboxOriginGate());
 
       // Serve dynamically registered media files via opaque tokens (see server/media-share.js).

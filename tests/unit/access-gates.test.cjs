@@ -4,9 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock } = require('../../server/access-gates.js');
 
-function run(gate, { url = '/', method = 'GET', origin, address }) {
+// `host` defaults to what the app's own windows send; pass null to omit the header.
+function run(gate, { url = '/', method = 'GET', origin, address, host = 'localhost:8000' }) {
   const result = { next: false, status: null, body: '', headers: {} };
-  const req = { url, method, headers: origin === undefined ? {} : { origin }, socket: { remoteAddress: address } };
+  const headers = {};
+  if (origin !== undefined) headers.origin = origin;
+  if (host !== null) headers.host = host;
+  const req = { url, method, headers, socket: { remoteAddress: address } };
   const res = {
     statusCode: 200,
     writeHead(status, headers) { result.status = status; result.headers = headers || {}; },
@@ -19,9 +23,10 @@ function run(gate, { url = '/', method = 'GET', origin, address }) {
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 const REMOTE = ['192.168.1.20', '10.0.0.5', '::ffff:10.0.0.5', '2001:db8::1', '8.8.8.8', '127.0.0.2', '::ffff:192.168.0.1', 'localhost', '', undefined];
 
-test('sandbox-origin gate: Origin null is refused from every non-loopback address', () => {
+test('sandbox-origin gate: Origin null is refused from every address, loopback included', () => {
+  // A sandboxed iframe on any web page the presenter opens arrives from loopback with Origin: null.
   const gate = createSandboxOriginGate();
-  for (const address of REMOTE) {
+  for (const address of [...LOOPBACK, ...REMOTE]) {
     const r = run(gate, { origin: 'null', address, url: '/presentations_k/x/presentation.md' });
     assert.strictEqual(r.status, 403, String(address));
     assert.strictEqual(r.next, false);
@@ -33,13 +38,11 @@ test('sandbox-origin gate: origin comparison ignores case and surrounding space'
   assert.strictEqual(run(gate, { origin: '  NULL ', address: '10.0.0.5' }).status, 403);
 });
 
-test('sandbox-origin gate: loopback may use it; OPTIONS preflight is answered 204', () => {
+test('sandbox-origin gate: OPTIONS preflights from Origin null are refused too, not answered 204', () => {
   const gate = createSandboxOriginGate();
   for (const address of LOOPBACK) {
-    const get = run(gate, { origin: 'null', address });
-    assert.strictEqual(get.next, true, `${address} GET passes through`);
     const options = run(gate, { origin: 'null', address, method: 'OPTIONS' });
-    assert.strictEqual(options.status, 204, `${address} OPTIONS`);
+    assert.strictEqual(options.status, 403, `${address} OPTIONS`);
     assert.strictEqual(options.next, false);
   }
 });
@@ -51,7 +54,6 @@ test('sandbox-origin gate: ordinary origins and no origin are untouched from any
       assert.strictEqual(run(gate, { origin, address }).next, true, `${address} / ${origin}`);
     }
   }
-  assert.strictEqual(run(gate, { origin: 'http://x', method: 'OPTIONS', address: '127.0.0.1' }).next, true, 'only the sandbox origin gets the 204');
 });
 
 test('sandbox-origin gate: /peer/ is exempt (peers authenticate with signatures, not origin)', () => {
@@ -128,6 +130,25 @@ test('open-in-editor block: Vite\'s /__open-in-editor is 404 for every address a
   }
   for (const url of ['/', '/presentation.html', '/__open', '/x/__open-in-editor', 'http://[bad']) {
     assert.strictEqual(run(gate, { url, address: '10.0.0.5' }).next, true, url);
+  }
+});
+
+test('loopback gates: a DNS-rebinding request (loopback socket, foreign Host) is refused', () => {
+  // The page's own hostname, re-pointed at 127.0.0.1, is what the browser puts in Host.
+  const badHosts = [
+    'attacker.example', 'attacker.example:8000', '127.0.0.1.nip.io:8000', 'localhost.attacker.example',
+    'localhost.', 'sub.localhost', '127.0.0.2:8000', '0.0.0.0:8000', '192.168.1.5:8000', '[::2]:8000',
+    'user@localhost:8000', 'localhost/x', '', null
+  ];
+  for (const [name, gate, url] of [['index.json', createIndexJsonGate(), '/presentations_k/index.json'], ['admin', createAdminGate(), '/admin/x.html']]) {
+    for (const host of badHosts) {
+      for (const address of LOOPBACK) {
+        assert.strictEqual(run(gate, { url, address, host }).status, 403, `${name}: ${address} Host=${host}`);
+      }
+    }
+    for (const host of ['localhost', 'localhost:8000', 'LOCALHOST:8000', '127.0.0.1:8000', '127.0.0.1', '[::1]:8000', '[::1]']) {
+      assert.strictEqual(run(gate, { url, address: '127.0.0.1', host }).next, true, `${name}: Host=${host}`);
+    }
   }
 });
 

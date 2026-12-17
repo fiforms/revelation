@@ -98,14 +98,39 @@ test('index.json and _media/index.json are refused to non-loopback clients', asy
   }
 });
 
-test('sandbox origin (Origin: null) is only honoured from loopback', async (t) => {
-  const opt = await fetch(pres('/demo/presentation.md'), { method: 'OPTIONS', headers: { origin: 'null' } });
-  assert.strictEqual(opt.status, 204);
+test('an opaque origin (Origin: null) is refused from loopback and the LAN, with no CORS grant', async (t) => {
+  // Any web page can make one with a sandboxed iframe; nothing in the app does.
+  for (const p of ['/demo/presentation.md', '/index.json']) {
+    for (const method of ['GET', 'OPTIONS']) {
+      const res = await fetch(pres(p), { method, headers: { origin: 'null' } });
+      assert.strictEqual(res.status, 403, `${method} ${p}`);
+      assert.strictEqual(res.headers.get('access-control-allow-origin'), null, `${method} ${p} has no CORS grant`);
+    }
+  }
+  const plain = await fetch(pres('/demo/presentation.md'));
+  assert.strictEqual(plain.status, 200);
+  assert.strictEqual(plain.headers.get('access-control-allow-origin'), null, 'Vite CORS is off');
   if (!srv.lanUrl) return t.skip('no non-loopback IPv4 interface on this machine');
   const lanRes = await fetch(`${srv.lanUrl}/presentations_${srv.key}/demo/presentation.md`, { headers: { origin: 'null' } });
   assert.strictEqual(lanRes.status, 403);
   const plainLan = await fetch(`${srv.lanUrl}/presentations_${srv.key}/demo/presentation.md`);
   assert.strictEqual(plainLan.status, 200, 'LAN access without the sandbox origin is the normal case');
+});
+
+test('loopback-only routes refuse a DNS-rebinding request (loopback socket, foreign Host)', async () => {
+  // fetch() will not let a caller set Host, so send raw requests.
+  const raw = (p, host) => new Promise((resolve, reject) => {
+    require('http').get({ host: '127.0.0.1', port: srv.port, path: p, headers: { host } }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    }).on('error', reject);
+  });
+  const routes = [`/presentations_${srv.key}/index.json`, `/presentations_${srv.key}/_media/index.json`, '/admin/hello.html'];
+  for (const p of routes) {
+    assert.strictEqual(await raw(p, `attacker.example:${srv.port}`), 403, `${p} with a foreign Host`);
+    assert.strictEqual(await raw(p, `localhost:${srv.port}`), 200, `${p} with Host localhost`);
+    assert.strictEqual(await raw(p, `127.0.0.1:${srv.port}`), 200, `${p} with Host 127.0.0.1`);
+  }
 });
 
 // --- Presentation files and rewrites -----------------------------------------------------------

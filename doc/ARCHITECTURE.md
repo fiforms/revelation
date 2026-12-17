@@ -120,7 +120,8 @@ The Vite server is the whole back end. The middleware stack in registration orde
 
 | Route | Purpose | Gate |
 | ----- | ------- | ---- |
-| sandbox-origin check | `Origin: null` (builder preview iframe) only from loopback | loopback |
+| `/__open-in-editor` | Vite built-in (spawns an editor); blocked | 404 for everyone |
+| sandbox-origin check | `Origin: null` (any sandboxed iframe) refused; Vite CORS is off | 403 except `/peer/*` |
 | `/media-share/<token>` | Range-capable stream of a file registered by Electron | 192-bit token |
 | `/css/reveal.js/dist` | Reveal base CSS | none |
 | `/publish/<key>.html`, `.rev` | URL-publish screens for LAN browsers/TVs | 64-bit key in filename |

@@ -110,7 +110,7 @@ The Reveal Remote server builds QR code URLs from the `X-Forwarded-Host` and `X-
 
 ## Uncommon: proxying the Electron GUI server
 
-If you run the **Electron GUI** with a reverse proxy in front of it (unusual), additional paths are active that carry access controls based on loopback address checks. When a same-machine proxy forwards traffic, all requests appear loopback — these paths **must be blocked at the proxy**:
+If you run the **Electron GUI** with a reverse proxy in front of it (unusual), additional paths are active that carry access controls based on loopback address checks. When a same-machine proxy forwards traffic, all requests appear loopback. The loopback gates also require a `Host` of `localhost`, `127.0.0.1` or `[::1]`, so a proxy that forwards the public `Host` (as the examples above do) is refused on these paths, but one that sends its own upstream Host (nginx does by default without `proxy_set_header Host`) is not. Block these paths at the proxy either way:
 
 ---
 

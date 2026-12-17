@@ -3,10 +3,12 @@
 // - Dev/serve: root is this directory; `assets/` is Vite's publicDir (so assets/oldcss/<ver>/
 //   is served at /oldcss/<ver>/). All server behavior (index generation, media/publish/admin
 //   routes, thumbnails, sockets, public relay) is in vite.plugins.js.
-// - server.cors allows only `Origin: null` (the builder preview iframe is sandboxed without
-//   allow-same-origin); vite.plugins.js additionally restricts that to loopback.
+// - server.cors is off: every page is same-origin with this server, and the old `Origin: null`
+//   allowance (for a builder preview iframe without allow-same-origin) let any website read
+//   loopback-only routes through a sandboxed iframe. server/access-gates.js also refuses `Origin: null`.
 // - server.allowedHosts is `true` (any Host header) because LAN/proxy access is intended;
-//   see doc/SECURITY.md and doc/REVERSE_PROXY.md. HTTPS only when VITE_HTTPS_CERT and
+//   see doc/SECURITY.md and doc/REVERSE_PROXY.md. The loopback-only routes check Host themselves
+//   (isLoopbackRequest in server/network.js), which is what keeps DNS rebinding out of them. HTTPS only when VITE_HTTPS_CERT and
 //   VITE_HTTPS_KEY are both set.
 // - `vite build` does NOT build the app pages: its only input is js/offline.js, emitted as a
 //   single IIFE at dist/js/offline-bundle.js. The wrapper's lib/exportPresentation.js copies
@@ -29,11 +31,8 @@ export default {
       cert: fs.readFileSync(process.env.VITE_HTTPS_CERT),
       key: fs.readFileSync(process.env.VITE_HTTPS_KEY)
     } : false,
-    cors: {
-      // Builder preview iframe runs sandboxed without allow-same-origin (Origin: null).
-      origin: 'null',
-      methods: ['GET', 'HEAD', 'OPTIONS']
-    },
+    // No CORS: see the header comment.
+    cors: false,
     // Transform the main entry modules at startup, before the first page asks.
     warmup: {
       clientFiles: ['./js/presentationlist.js', './js/presentations.js']

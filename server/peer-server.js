@@ -27,7 +27,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { isLoopbackAddress, normalizeRemoteAddress } = require('./network');
+const { isLoopbackRequest, normalizeRemoteAddress } = require('./network');
 // The signature constructions are shared with the wrapper's follower side (lib/peerAuth.js).
 const {
   PEER_PROTOCOL_VERSION,
@@ -462,7 +462,7 @@ function createPeerServer({ configPath, followersPath, postToParent } = {}) {
     const remoteAddress = normalizeRemoteAddress(req.socket?.remoteAddress);
 
     if (req.method === 'GET' && pathname === '/peer/status') {
-      if (!isLoopbackAddress(req.socket?.remoteAddress)) {
+      if (!isLoopbackRequest(req)) {
         sendJSON(res, 403, { error: 'Forbidden' });
         return;
       }

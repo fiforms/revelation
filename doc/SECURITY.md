@@ -77,11 +77,20 @@ part of the model, not a gap in it.
 
 ## Enforcement mechanisms in use
 
-- **Loopback check** — `isLoopbackAddress(req.socket.remoteAddress)` in
-  [`../server/network.js`](../server/network.js). Used for `/admin`,
-  `/peer/status`, `*/index.json`, and the sandbox-origin gate. Commands to
+- **Loopback check** — `isLoopbackRequest(req)` in
+  [`../server/network.js`](../server/network.js): the socket address is
+  `127.0.0.1`/`::1` **and** the `Host` header is `localhost`, `127.0.0.1` or
+  `[::1]`. The Host half stops DNS rebinding (a web page that points its own
+  hostname at 127.0.0.1 arrives from loopback with that name in `Host`), which
+  matters because `allowedHosts: true` turns Vite's own host check off. Used for
+  `/admin`, `/peer/status` and `*/index.json`. Commands to
   followers are not sent over HTTP at all: the main process hands them to the
   Vite process over `parentPort`, so no web page can reach that path.
+- **No opaque origins, no CORS** — Vite's CORS middleware is off
+  (`cors: false`), and the sandbox-origin gate answers `Origin: null` with 403
+  from every address (except `/peer/*`). A sandboxed iframe on any web page the
+  presenter opens arrives from loopback with `Origin: null`; nothing in the app
+  sends it (the builder preview iframe has `allow-same-origin`).
 - **Secret in the URL path** — `/presentations_<key>/`, `/plugins_<key>/`,
   `/thumbs_<key>/`, `/publish/<publishKey>.html`, `/media-share/<token>`.
   Not enumerable: `serve-static` does not emit directory listings and
