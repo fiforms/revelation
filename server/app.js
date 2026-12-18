@@ -16,7 +16,9 @@
 // owns its state (tokens, sockets, watcher), so several can live in one process (the tests do).
 // Options beyond server/config.js: parentPort (default process.parentPort), indexRebuildDebounceMs.
 // Parent-port messages: media tokens (server/media-share.js), peer commands (server/peer-server.js)
-// and {type:'presentation-saved', slug, mdFile} (an unchanged save -> `reload-presentations`).
+// {type:'presentation-saved', slug, mdFile} (an unchanged save -> `reload-presentations`) and
+// {type:'presentation-reload-now', slug, mdFile, requestId} (the builder's re-link: flush the watcher,
+// send `reload-presentations` with force: true, reply {type:'presentation-reload-now-done', requestId}).
 //
 // THE STACK, in order (TRUST TIERS T0..T4 are defined in doc/SECURITY.md):
 //   #  route / purpose                                         trust gate
@@ -205,10 +207,24 @@ function createRevelationApp(options = {}) {
   // The builder saved a file without changing it (Ctrl+S again). The watcher drops writes
   // that leave the content as it was, so tell open pages directly: a live presentation
   // treats a second save on the same slide as "reload now" (js/presentations.js).
+  const isDeckRef = (slug, mdFile) => typeof slug === 'string' && typeof mdFile === 'string'
+    && slug && mdFile && slug.length <= 512 && mdFile.length <= 1024;
+
   function announceSaved({ slug, mdFile }) {
-    if (typeof slug !== 'string' || typeof mdFile !== 'string') return;
-    if (!slug || !mdFile || slug.length > 512 || mdFile.length > 1024) return;
+    if (!isDeckRef(slug, mdFile)) return;
     serverEvents.send({ type: 'custom', event: 'reload-presentations', data: { slug, mdFile } });
+  }
+
+  // The builder re-linked its peers: reload any live window that is holding a pending reload of
+  // this deck, now, on whatever slide it shows (js/presentations.js ignores `force` when nothing is
+  // pending). A change the watcher has not reported yet is sent first, so the force never
+  // overtakes it. The reply lets the builder resume slide sync only after this went out.
+  function reloadNow({ slug, mdFile, requestId }) {
+    if (isDeckRef(slug, mdFile)) {
+      watcher?.flush();
+      serverEvents.send({ type: 'custom', event: 'reload-presentations', data: { slug, mdFile, force: true } });
+    }
+    parentPort?.postMessage({ type: 'presentation-reload-now-done', requestId: requestId || null });
   }
 
   function start(httpServer) {
@@ -218,6 +234,7 @@ function createRevelationApp(options = {}) {
       parentListener = ({ data }) => {
         if (!data || typeof data !== 'object') return;
         if (data.type === 'presentation-saved') { announceSaved(data); return; }
+        if (data.type === 'presentation-reload-now') { reloadNow(data); return; }
         if (!mediaShare.handleParentMessage(data)) peerServer.handleParentMessage(data);
       };
       parentPort.on('message', parentListener);

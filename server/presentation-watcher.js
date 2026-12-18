@@ -1,5 +1,5 @@
 // server/presentation-watcher.js — watches the presentations folder and keeps the library live.
-// createPresentationWatcher({ presentationsDir, index, send, debounceMs }) -> { start(), close() }
+// createPresentationWatcher({ presentationsDir, index, send, debounceMs }) -> { start(), close(), ready(), flush() }
 //   - markdown add/change/unlink: debounced batch -> index.safeGenerate(), then HMR custom events
 //     `reload-presentations` {slug, mdFile} per file and one `presentations-index-updated` {changes}
 //   - <slug>/ folder removed: same batch, with mdFile null
@@ -7,7 +7,8 @@
 // `send(payload)` delivers { type: 'custom', event, data } (server/server-events.js in production, a spy in tests).
 // Last-seen content hash per markdown file: cloud-sync clients often touch files (mtime/attributes)
 // without changing them; those events are dropped so they do not trigger rebuilds or reloads.
-// close() stops chokidar and any pending timers. ready() resolves when chokidar's initial scan is done
+// flush() sends a debounced markdown batch now instead of when its timer fires (a forced reload
+// must not overtake the change it is about). close() stops chokidar and any pending timers. ready() resolves when chokidar's initial scan is done
 // (start() returns the same promise). Created by server/app.js (start).
 const fs = require('fs');
 const path = require('path');
@@ -178,7 +179,12 @@ function createPresentationWatcher({
     if (active) await active.close();
   }
 
-  return { start, close, ready: () => readyPromise };
+  const flush = () => {
+    if (mdRebuildDebounceTimer) clearTimeout(mdRebuildDebounceTimer);
+    flushMdRebuild();
+  };
+
+  return { start, close, ready: () => readyPromise, flush };
 }
 
 module.exports = { createPresentationWatcher, DEFAULT_DEBOUNCE_MS };

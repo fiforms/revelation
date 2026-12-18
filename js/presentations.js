@@ -11,7 +11,8 @@
  * inter-presentation `.md` link handler, notes/teleprompter pane behavior (?variant=notes |
  * notesteleprompter), next-slide preview, and live reload on `reload-presentations`
  * (js/server-events.js): the builder preview reloads at once; other windows wait for the
- * next slide change unless the deck is saved twice on the same slide; never while media plays.
+ * next slide change unless the deck is saved twice on the same slide, or the builder re-links its
+ * peers (`force`); never while media plays.
  * URL switches handled across the runtime: variant, lang, p, remoteMultiplexId, builderPreview,
  * noShuffle, noTransitions, forceControls, exportMode, media (plus any plugin-contributed params, see plugin-url-params.js).
  */
@@ -1132,6 +1133,14 @@ function setHotReloading() {
   // having moved means "update what is on screen": reload now.
   onServerEvent('reload-presentations', (data) => {
     if (!window.location.href.includes(`${data.slug}/`) || mdFile !== data.mdFile) return;
+    // force: the builder re-linked its peers. Apply a pending reload now; with nothing pending
+    // the content is current, so there is nothing to do (and nothing to arm).
+    if (data.force) {
+      if (builderPreviewMode || !reloadPending) return;
+      console.log('[reload] Forced by the builder re-linking');
+      tryReload();
+      return;
+    }
     const here = currentSlide();
     if (builderPreviewMode || (reloadPending && pendingSlide === here)) {
       reloadPending = true;

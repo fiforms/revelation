@@ -322,6 +322,31 @@ test('a save that leaves the file unchanged is announced on request from the mai
   }
 });
 
+test('a forced reload (builder re-link) flushes the watcher first, then replies', async () => {
+  // A long debounce: without the flush the change would be reported seconds after the force.
+  const slow = await startServer({ debounceMs: 10000, files: FILES });
+  const sub = await slow.subscribe();
+  try {
+    fs.writeFileSync(path.join(slow.dirs.presentations, 'demo', 'presentation.md'), `${front('Demo')}\nrelinked\n`);
+    await sleep(400); // let chokidar report the write; the 10 s batch timer is still running
+    slow.send({ type: 'presentation-reload-now', slug: 'demo', mdFile: 'presentation.md', requestId: 'r1' });
+    const change = await sub.next('reload-presentations', undefined, 2000);
+    assert.deepStrictEqual(change.data, { slug: 'demo', mdFile: 'presentation.md' }, 'the pending change comes first');
+    const force = await sub.next('reload-presentations', undefined, 2000);
+    assert.deepStrictEqual(force.data, { slug: 'demo', mdFile: 'presentation.md', force: true });
+    assert.ok(slow.posted.some((m) => m.type === 'presentation-reload-now-done' && m.requestId === 'r1'), 'replied');
+
+    slow.send({ type: 'presentation-reload-now', slug: 42, mdFile: 'presentation.md', requestId: 'r2' });
+    await sleep(200);
+    assert.ok(slow.posted.some((m) => m.type === 'presentation-reload-now-done' && m.requestId === 'r2'),
+      'a malformed request is still answered, so the builder never waits on it');
+    assert.strictEqual(sub.received.filter((e) => e.event === 'reload-presentations').length, 2, 'but sends nothing');
+  } finally {
+    sub.close();
+    await slow.close();
+  }
+});
+
 test('a non-default markdown file carries its own name; deleting one is announced as unlink', async () => {
   const sub = await srv.subscribe();
   try {

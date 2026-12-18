@@ -158,6 +158,7 @@ function isCommentOnlyMarkdown(markdown) {
 
 // Live reload when this handout's markdown changes (js/server-events.js).
 onServerEvent('reload-presentations', (data) => {
+  if (data.force) return; // a peer re-link from the builder; nothing changed for the handout
   if(window.location.href.includes(`${data.slug}/handout?`) && mdFile === data.mdFile) {
     console.log('[server-events] Reloading presentation handout');
     location.reload();
