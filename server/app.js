@@ -1,8 +1,7 @@
 // =============================================================================
 // server/app.js — the REVELation back end as one middleware stack, independent of the HTTP server
-// that hosts it. Two front ends mount it:
-//   server/main.js    the plain Node server (http/https + express): what the app runs
-//   vite.plugins.js   the Vite dev-server plugin (kept while Vite is phased out; see TODO.md)
+// that hosts it. server/main.js (plain Node http/https + express) mounts it; the tests build it
+// directly too.
 //
 // createRevelationApp(options) -> {
 //   config,                 resolveServerConfig(options) (server/config.js lists options and env)
@@ -21,7 +20,6 @@
 //
 // THE STACK, in order (TRUST TIERS T0..T4 are defined in doc/SECURITY.md):
 //   #  route / purpose                                         trust gate
-//   0  /__open-in-editor  (a Vite built-in)                    404 for everyone (harmless elsewhere)
 //   1  sandbox-origin gate: `Origin: null` -> 403              403 everywhere except /peer/*
 //   2  /media-share/<48-hex token>  Range-capable file stream  T2: 192-bit token (registered by Electron)
 //   3  /css/reveal.js/dist  (reveal.css for offline/export)    none (static)
@@ -45,7 +43,7 @@
 //      /socket.io                T3  Reveal Remote, per-channel UUID
 //      /server-events-socket         watcher notices to pages, same-origin only (server/server-events.js)
 //  Anything else falls through to the host: server/main.js serves the pages, js/, dist/vendor/ and
-//  assets/ and 404s the rest; Vite serves its whole root.
+//  assets/ and 404s the rest.
 //  Public relay mode replaces all of this with server/public-relay.js.
 // =============================================================================
 'use strict';
@@ -60,7 +58,7 @@ const { createPresentationIndex, createIndexRoute } = require('./presentation-in
 const { createPresentationWatcher, DEFAULT_DEBOUNCE_MS } = require('./presentation-watcher.js');
 const { createMediaShare } = require('./media-share.js');
 const { createThumbsMiddleware, createLegacyThumbnailFallback } = require('./thumbnails.js');
-const { createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock } = require('./access-gates.js');
+const { createSandboxOriginGate, createIndexJsonGate, createAdminGate } = require('./access-gates.js');
 const { createPresenterPluginsBroker } = require('./presenter-plugins-broker.js');
 const { createRevealRemoteBroker } = require('./reveal-remote-broker.js');
 const { createServerEvents } = require('./server-events.js');
@@ -115,7 +113,6 @@ function createRevelationApp(options = {}) {
   function buildRouter() {
     const { presentationsDir, presentationsWebPath, key, userDataDir } = config;
     const r = express.Router();
-    r.use(createOpenInEditorBlock());
     r.use(createSandboxOriginGate());
     r.use(mediaShare.middleware);
 
@@ -271,7 +268,7 @@ function createRevelationApp(options = {}) {
 
   return {
     config, router, start, startupUrl, close,
-    // For tests and the Vite plugin: the parts below are otherwise internal.
+    // For tests: the parts below are otherwise internal.
     index, mediaShare, peerServer
   };
 }

@@ -278,7 +278,7 @@ async function main() {
 }
 
 // tests/unit/*.test.cjs exercise the server/ modules directly (once); tests/server/*.test.cjs start
-// real servers and run once per implementation (tests/helpers/server.cjs: plain, then vite).
+// real servers (tests/helpers/server.cjs).
 // node --test runs each file in its own process.
 function runServerTests() {
   const list = (name) => {
@@ -288,8 +288,7 @@ function runServerTests() {
   const passthrough = process.argv.slice(2).filter((a) => a.startsWith('--test-'));
   const runs = [
     { label: 'Unit tests', files: list('unit'), env: {} },
-    { label: 'Server tests: plain server (server/main.js)', files: list('server'), env: { REVELATION_TEST_SERVER: 'plain' } },
-    { label: 'Server tests: Vite dev server (vite.plugins.js)', files: list('server'), env: { REVELATION_TEST_SERVER: 'vite' } }
+    { label: 'Server tests (server/main.js)', files: list('server'), env: {} }
   ];
   for (const run of runs) {
     process.stdout.write(`\n${run.label} (${run.files.length} file(s))\n`);

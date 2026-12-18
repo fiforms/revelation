@@ -1,6 +1,6 @@
-// The REVELation Vite plugin as the Electron wrapper runs it: custom presentations path + GUI mode
+// The REVELation server as the Electron wrapper runs it: custom presentations path + GUI mode
 // + USER_DATA_DIR + admin dir. Drives the real middleware stack over HTTP and checks the routes,
-// trust gates and file serving documented in the header of vite.plugins.js (section 5).
+// trust gates and file serving documented in the header of server/app.js.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -109,7 +109,7 @@ test('an opaque origin (Origin: null) is refused from loopback and the LAN, with
   }
   const plain = await fetch(pres('/demo/presentation.md'));
   assert.strictEqual(plain.status, 200);
-  assert.strictEqual(plain.headers.get('access-control-allow-origin'), null, 'Vite CORS is off');
+  assert.strictEqual(plain.headers.get('access-control-allow-origin'), null, 'no CORS headers');
   if (!srv.lanUrl) return t.skip('no non-loopback IPv4 interface on this machine');
   const lanRes = await fetch(`${srv.lanUrl}/presentations_${srv.key}/demo/presentation.md`, { headers: { origin: 'null' } });
   assert.strictEqual(lanRes.status, 403);
@@ -321,15 +321,4 @@ test('_media/index.json is built from the *.json sidecar files', async () => {
     try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* not written yet */ }
   }
   assert.strictEqual(data?.clip?.title, 'Clip');
-});
-
-test("Vite's /__open-in-editor is 404 from loopback and the LAN", async () => {
-  // The file does not exist, so even if the block regressed no editor would start; Vite would
-  // still answer 200 (empty body), which is what this catches.
-  const q = '/__open-in-editor?file=/nonexistent-revelation-test-file';
-  for (const base of [srv.base, srv.lanUrl].filter(Boolean)) {
-    for (const p of [q, '/__OPEN-IN-EDITOR?file=x', '/__open-in-%65ditor?file=x']) {
-      assert.strictEqual((await fetch(`${base}${p}`)).status, 404, `${base}${p}`);
-    }
-  }
 });

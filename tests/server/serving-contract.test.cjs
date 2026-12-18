@@ -1,12 +1,10 @@
 // The serving contract: what the pages, the wrapper and LAN viewers rely on from the HTTP server
-// that Vite provides implicitly (static root, module resolution, MIME types, caching, Range,
-// validators, push events). The custom routes and gates are in custom-gui.test.cjs; this file pins
-// everything else, so that replacing Vite (TODO.md, "Replace the Vite dev server at runtime") is
-// caught the moment it changes something a page needs.
+// beyond the custom routes (static files, module resolution through import maps, MIME types,
+// caching, Range, validators, push events). The custom routes and gates are in custom-gui.test.cjs.
+// Written when the app moved off Vite's dev server, which provided all of this implicitly; the last
+// section pins what Vite used to serve and the server must not.
 //
-// Written against the harness interface, not against Vite: requests are plain HTTP, events come
-// from srv.subscribe(), and `srv.impl` is consulted only in the last section, which lists the
-// behaviour that is Vite-only and what the plain server answers instead.
+// Requests are plain HTTP; events come from srv.subscribe().
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -269,10 +267,9 @@ async function checkPresentationFiles(server) {
   assert.strictEqual(head.body, '');
   assert.strictEqual(String(head.headers['content-length']), '10');
 
-  // An unsatisfiable range never yields content. (Today this is a 500: serve-static's 416 falls
-  // into Vite's error handler. 416 is the right answer; either passes here.)
+  // An unsatisfiable range never yields content (416; Vite answered 500).
   const bad = await raw(server.base, p('demo/clip.mp4'), { headers: { range: 'bytes=50-60' } });
-  assert.ok(bad.status >= 400, `unsatisfiable range answered ${bad.status}`);
+  assert.strictEqual(bad.status, 416, `unsatisfiable range answered ${bad.status}`);
   assert.notStrictEqual(bad.body, FILES['demo/clip.mp4']);
 }
 
@@ -281,8 +278,7 @@ test('presentation files (custom path, as the wrapper runs it): types, caching, 
 });
 
 test('presentation files in standalone mode get the same treatment', async () => {
-  // server/app.js mounts the presentations folder explicitly in both modes (Vite used to serve the
-  // standalone folder from its root, with none of these headers).
+  // server/app.js mounts the presentations folder explicitly in both modes.
   const solo = await startServer({ standalone: true, gui: false, key: 'solo', files: FILES });
   try {
     await checkPresentationFiles(solo);
@@ -415,41 +411,34 @@ test('no path reaches a file outside the served trees', async () => {
   }
 });
 
-// --- 6. Vite-only behaviour -------------------------------------------------------------------
-// Served only because Vite's dev server serves its whole root, its own client and an HTML fallback.
-// Nothing in the app needs these. Under Vite they are pinned as they are (so a Vite upgrade that
-// changes them is noticed); the plain server answers 404.
+// --- 6. Not served -----------------------------------------------------------------------------
+// Vite's dev server served its whole root, node_modules, its own client and an HTML fallback for
+// any missing file. Nothing in the app needs these; the server answers 404.
 
-const VITE_ONLY = [
+const NOT_SERVED = [
   '/package.json',
-  '/vite.config.js',
-  '/vite.plugins.js',
+  '/package-lock.json',
   '/server/config.js',
+  '/server/main.js',
   '/scripts/init-presentations.js',
+  '/tests/run-tests.cjs',
   '/node_modules/reveal.js/package.json',
-  '/@vite/client'
+  '/@vite/client',
+  '/@fs/etc/hosts',
+  '/__open-in-editor?file=package.json'
 ];
 
-test('Vite-only surface: the project root, node_modules and the Vite client', async () => {
-  for (const p of VITE_ONLY) {
+test('the project root, node_modules and dev-server paths are not served', async () => {
+  for (const p of NOT_SERVED) {
     const res = await raw(srv.base, p);
-    if (srv.impl === 'vite') {
-      assert.strictEqual(res.status, 200, `${p} (served by Vite today)`);
-      assert.doesNotMatch(res.headers['content-type'] || '', /^text\/html/, `${p} is the real file, not the HTML fallback`);
-    } else {
-      assert.strictEqual(res.status, 404, `${p} must not be served`);
-    }
+    assert.strictEqual(res.status, 404, `${p} must not be served`);
   }
 });
 
-test('Vite-only behaviour: a missing file answers 200 with index.html (should be 404)', async () => {
+test('a missing file is a 404, not an HTML page', async () => {
   for (const p of [pres('/demo/missing.md'), pres('/nope/presentation.md'), '/missing-page', '/js/missing.js']) {
     const res = await raw(srv.base, p);
-    if (srv.impl === 'vite') {
-      assert.strictEqual(res.status, 200, p);
-      assert.match(res.headers['content-type'] || '', /^text\/html/, p);
-    } else {
-      assert.strictEqual(res.status, 404, p);
-    }
+    assert.strictEqual(res.status, 404, p);
+    assert.doesNotMatch(res.headers['content-type'] || '', /^text\/html/, p);
   }
 });

@@ -51,7 +51,7 @@ async function buildVendor({ outDir = OUT_DIR, quiet = false } = {}) {
     // than the bytes.
     minify: false,
     chunkNames: 'chunks/[name]-[hash]',
-    // socket.io-client's own prebuilt browser ESM (as vite.config.js aliased it): smaller than
+    // socket.io-client's own prebuilt browser ESM: smaller than
     // bundling its sources, and the same file in the vendor modules and the offline bundle.
     alias: { 'socket.io-client': SOCKET_IO_CLIENT_ESM },
     logLevel: quiet ? 'error' : 'warning'

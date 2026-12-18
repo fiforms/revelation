@@ -1,4 +1,4 @@
-// server/pages.js: the page transform shared by server/main.js and vite.plugins.js.
+// server/pages.js: the page transform applied by server/main.js.
 const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('crypto');

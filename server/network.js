@@ -7,8 +7,8 @@
 //   isLoopbackRequest(req)        both of the above: the socket is loopback AND the browser was asked
 //                                 for a loopback name. The Host half stops DNS rebinding: a web page on
 //                                 this machine that points its own hostname at 127.0.0.1 arrives from
-//                                 loopback, but with its own name in Host. (allowedHosts is `true` in
-//                                 vite.config.js, so Vite does not check Host itself.)
+//                                 loopback, but with its own name in Host. (server/main.js accepts any
+//                                 Host, since LAN and proxy access are intended.)
 // NOTE: behind a same-machine reverse proxy every forwarded request presents 127.0.0.1, so a loopback
 // check passes for the whole internet; see server/public-relay.js. Pure, no dependencies.
 // Used by server/access-gates.js and server/peer-server.js.

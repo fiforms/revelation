@@ -6,12 +6,12 @@
 // behind a same-machine proxy every forwarded request presents 127.0.0.1, so `isLoopbackAddress()`
 // passes for the whole internet. Rather than teaching those gates about proxies, this mode removes
 // everything they were guarding: no presentations, no plugins, no thumbnails, no media, no admin UI,
-// no peer endpoints, no file watching, and no Vite static root. What remains is the two socket
+// no peer endpoints, no file watching, and no static root. What remains is the two socket
 // namespaces and the static remote-control UI, none of which touch this machine's files or config.
 //
 // createPublicRelayRouter({ rootDir }) -> an express Router: deny-by-default, then the remote UI.
 //   server/app.js uses it instead of the normal stack and attaches only the two relay brokers.
-//   Mounted first by either host, so nothing reaches Vite's static root or server/main.js's pages.
+//   Mounted first, so nothing reaches server/main.js's pages.
 // logPublicRelay() prints the startup banner.
 const fs = require('fs');
 const path = require('path');

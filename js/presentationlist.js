@@ -1,8 +1,8 @@
 /**
  * Library page controller (presentations.html): the card list of presentations.
  *
- * Data comes from <presentations>/index.json (built by vite.plugins.js; loopback-only), refreshed
- * in place on the Vite `presentations-index-updated` event. Per-presentation details (author,
+ * Data comes from <presentations>/index.json (built by the server; loopback-only), refreshed
+ * in place on the server's `presentations-index-updated` event (js/server-events.js). Per-presentation details (author,
  * language variants, additional files) are read by fetching the .md and parsing its front matter
  * client-side (extractFrontMatter below, a thin wrapper over frontmatter.js). Provides sort
  * modes, selection side panel / flyouts, slideshow-options lightbox, handout/PDF/peer actions,

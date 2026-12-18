@@ -2,7 +2,7 @@
 // address can be tested (including ones this machine could never connect from).
 const test = require('node:test');
 const assert = require('node:assert');
-const { createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock } = require('../../server/access-gates.js');
+const { createSandboxOriginGate, createIndexJsonGate, createAdminGate } = require('../../server/access-gates.js');
 
 // `host` defaults to what the app's own windows send; pass null to omit the header.
 function run(gate, { url = '/', method = 'GET', origin, address, host = 'localhost:8000' }) {
@@ -113,24 +113,6 @@ test('index.json gate: a malformed URL does not throw and is not blocked by this
   const gate = createIndexJsonGate();
   assert.strictEqual(run(gate, { url: 'http://[bad', address: '10.0.0.5' }).next, true);
   assert.strictEqual(run(gate, { url: undefined, address: '10.0.0.5' }).next, true);
-});
-
-test('open-in-editor block: Vite\'s /__open-in-editor is 404 for every address and spelling', () => {
-  const gate = createOpenInEditorBlock();
-  const urls = [
-    '/__open-in-editor?file=/etc/hosts', '/__open-in-editor', '/__open-in-editor/', '/__OPEN-IN-EDITOR?file=x',
-    '/__open-in-%65ditor?file=x', 'http://evil.test/__open-in-editor?file=x'
-  ];
-  for (const url of urls) {
-    for (const address of [...LOOPBACK, ...REMOTE]) {
-      const r = run(gate, { url, address });
-      assert.strictEqual(r.status, 404, `${address} ${url}`);
-      assert.strictEqual(r.next, false);
-    }
-  }
-  for (const url of ['/', '/presentation.html', '/__open', '/x/__open-in-editor', 'http://[bad']) {
-    assert.strictEqual(run(gate, { url, address: '10.0.0.5' }).next, true, url);
-  }
 });
 
 test('loopback gates: a DNS-rebinding request (loopback socket, foreign Host) is refused', () => {

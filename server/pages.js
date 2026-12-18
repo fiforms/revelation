@@ -6,14 +6,13 @@
 //      from the installed plugin and substituted for the 'sha256-NOTES_VIEW_SCRIPT_HASH' placeholder.
 //   2. With an importMap (server/main.js passes dist/vendor/importmap.json), inserts
 //      <script type="importmap"> before the page's first script and adds its hash to the page CSP's
-//      script-src. Under Vite this is skipped: Vite rewrites bare imports itself, and its injected
-//      client script would come first and make the browser ignore a later map.
+//      script-src.
 // PAGES: the URL paths that are pages -> { file, importMap }. server/main.js serves exactly these;
 // nothing else in the root is reachable. importMap: false for pages that import nothing by bare
 // specifier; pip.html in particular keeps its strict CSP free of inline scripts (S3 in the wrapper's
 // doc/dev/KNOWN_ISSUES.md).
 // loadImportMap(file) -> the parsed map, or null (with a warning) when the vendor bundle is not built.
-// Used by vite.plugins.js (transformIndexHtml) and server/main.js.
+// Used by server/main.js.
 'use strict';
 const crypto = require('crypto');
 const fs = require('fs');

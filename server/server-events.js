@@ -5,7 +5,7 @@
 //   reload-media                 { filePath }       a media-library sidecar changed
 // Each arrives on the client as one `server-event` message { event, data }; js/server-events.js is
 // the browser side (onServerEvent(name, handler)). Pages used to get these over Vite's HMR
-// websocket; this channel works the same under Vite and under server/main.js.
+// websocket, before the app moved off Vite.
 //
 // Receive-only: clients cannot send anything. Same-origin only: a browser connection whose Origin
 // does not match its Host is refused, so a web page the presenter visits cannot listen in (the

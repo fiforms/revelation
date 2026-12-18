@@ -1,6 +1,6 @@
 // server/peer-protocol.js — the peer wire protocol's cryptographic constructions, in ONE place.
 // Pure (only node:crypto), so it can be required by both sides of the protocol:
-//   - the master, server/peer-server.js (runs in the Vite utility process), and
+//   - the master, server/peer-server.js (runs in the server's utility process), and
 //   - the wrapper's follower side, lib/peerAuth.js, which loads this file from the bundled
 //     revelation folder (see lib/revelationModules.js). The wrapper no longer carries a copy.
 // Wire spec: doc/dev/PEERING.md in the wrapper repo ("Signature Constructions"). Everything here is

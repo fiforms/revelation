@@ -1,6 +1,6 @@
 // media-library.js — page script for media-library.html (the standalone media library).
-// Adds the "back to presentations" link (hidden inside Electron), reloads on the Vite
-// `reload-media` HMR event, and hands the grid to initMediaLibrary() in media-core.js, which
+// Adds the "back to presentations" link (hidden inside Electron), reloads on the server's
+// `reload-media` event (js/server-events.js), and hands the grid to initMediaLibrary() in media-core.js, which
 // does the real work. Requires ?key=<presentations key>.
 import { initMediaLibrary } from './media-core.js';
 import { onServerEvent } from './server-events.js';

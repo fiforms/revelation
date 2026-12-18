@@ -10,7 +10,7 @@
 // createRevealRemoteBroker() -> { attach(httpServer), close() }
 //   One broker owns its own channel state and hash secret, so two brokers never see each other's
 //   channels. attach is idempotent; close() disconnects every client (the HTTP server is left to
-//   Vite). Created by server/app.js (in every mode, relay included).
+//   its owner). Created by server/app.js (in every mode, relay included).
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const { v4: uuidv4 } = require('uuid');
@@ -181,7 +181,7 @@ function createRevealRemoteBroker() {
     const active = io;
     io = null;
     if (!active) return;
-    // Not io.close(): that also closes the HTTP server, which Vite closes itself, and a second
+    // Not io.close(): that also closes the HTTP server, which its owner (server/main.js) closes, and a second
     // close of a stopped server rejects. Drop the clients and stop the engine instead.
     active.disconnectSockets(true);
     active.engine.close();

@@ -7,18 +7,14 @@
 //   createSandboxOriginGate()  `Origin: null` is refused from everywhere, except /peer/*. Nothing in the
 //                              app sends it (the builder preview iframe has had allow-same-origin
 //                              since 0f9e884), and any website can: a sandboxed iframe on a page the
-//                              presenter opens arrives from loopback with an opaque origin. Vite's CORS
-//                              is off (vite.config.js), so this is a backstop, not the only guard.
+//                              presenter opens arrives from loopback with an opaque origin. The server
+//                              sends no CORS headers, so this is a backstop, not the only guard.
 //   createIndexJsonGate()      any path ending /index.json (presentations + _media) is loopback only.
 //                              Compared AFTER percent-decoding (serve-static decodes before it opens
 //                              the file, so `index%2Ejson` would otherwise slip past), with `\` as a
 //                              separator, and with the names Windows treats as the same file
 //                              (`index.json.`, `index.json `, `index.json::$DATA`) folded in.
 //   createAdminGate()          /admin (the wrapper's http_admin pages) is loopback only.
-//   createOpenInEditorBlock()  404s Vite's built-in /__open-in-editor for everyone. Vite mounts it
-//                              after plugin middlewares with no auth; it spawns an editor process (and
-//                              on Windows a synchronous PowerShell probe) for any existing file, and a
-//                              plain <img> GET from any web page reaches it. Must be mounted first.
 // Mounted by server/app.js in the order documented in its header.
 const { isLoopbackRequest, normalizeRemoteAddress } = require('./network');
 
@@ -88,18 +84,7 @@ function createAdminGate() {
   };
 }
 
-const OPEN_IN_EDITOR_PATH = '/__open-in-editor';
-
-function createOpenInEditorBlock() {
-  return (req, res, next) => {
-    // Connect matches mount paths case-insensitively; decoding as well costs nothing.
-    if (!decodedPathname(req.url).startsWith(OPEN_IN_EDITOR_PATH)) return next();
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
-    res.end('404 Not Found');
-  };
-}
-
 module.exports = {
-  createSandboxOriginGate, createIndexJsonGate, createAdminGate, createOpenInEditorBlock,
+  createSandboxOriginGate, createIndexJsonGate, createAdminGate,
   isIndexJsonPath, decodedPathname
 };

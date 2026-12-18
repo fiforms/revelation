@@ -4,7 +4,6 @@
   "dependencies": {
     "chart.js": "^4.5.1",
     "chokidar": "^5.0.0",
-    "cors": "^2.8.6",
     "express": "^5.2.1",
     "highlight.js": "^11.12.0",
     "js-yaml": "^5.4.2",
@@ -14,19 +13,16 @@
     "reveal.js-appearance": "^1.4.1",
     "reveal.js-plugins": "^4.6.0",
     "reveal.js-remote": "github:fiforms/reveal.js-remote",
+    "serve-static": "^2.2.1",
     "socket.io": "^4.8.3",
-    "socket.io-client": "^4.8.3",
-    "vite": "^8.4.4"
+    "socket.io-client": "^4.8.3"
   },
   "scripts": {
     "dev": "concurrently --kill-others-on-fail npm:watch:theme npm:start",
     "prestart": "node scripts/build-vendor.js",
     "start": "node server/main.js",
-    "dev:vite": "concurrently --kill-others-on-fail npm:watch:theme npm:vite",
-    "vite": "vite",
     "prestart:network": "node scripts/build-vendor.js",
     "start:network": "node server/main.js --host",
-    "vite:serve": "vite --host",
     "relay": "REVELATION_PUBLIC_SERVER=1 node server/main.js --host",
     "prepare:theme": "node scripts/prepare-reveal-themes.js",
     "watch:theme": "npm run prepare:theme && sass --watch css/source:css --silence-deprecation import --load-path=.theme-shim --load-path=node_modules --load-path=node_modules/reveal.js/css/theme",
@@ -35,7 +31,6 @@
     "build": "npm run build:vendor && npm run build:offline && npm run build:theme && npm run build:fonts",
     "build:vendor": "node scripts/build-vendor.js",
     "build:offline": "node scripts/build-offline.js",
-    "vite:build": "vite build",
     "make": "node scripts/make-presentation.js",
     "addimages": "node scripts/add-images.mjs",
     "postinstall": "node scripts/init-presentations.js && node scripts/fetch-oldcss.js --soft",

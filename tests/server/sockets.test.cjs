@@ -1,4 +1,4 @@
-// The two open Socket.IO brokers served by vite.plugins.js:
+// The two open Socket.IO brokers attached by server/app.js:
 //   /socket.io                  Reveal Remote (presenter / remote / follower), per-channel UUID
 //   /presenter-plugins-socket   plugin rooms (markerboard etc.), room id only
 // Run against a real server with a real socket.io-client, so event names, rooms and sanitizing

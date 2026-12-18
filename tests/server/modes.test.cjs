@@ -117,15 +117,14 @@ test('close() releases the file watcher and the parent-port listener', async () 
   assert.deepStrictEqual(lines.filter((l) => /UNLINK|Folder deleted|Triggering reload/.test(l)), [], 'the watcher saw nothing after close');
 });
 
-test('creating a plugin has no side effects until Vite uses it', () => {
+test('creating the app has no side effects until start()', () => {
   const { EventEmitter } = require('events');
   const parentPort = new EventEmitter();
   const before = JSON.stringify(process.env);
-  const { createRevelationPlugin } = require('../../vite.plugins.js');
-  const plugin = createRevelationPlugin({ parentPort, presentationsDir: '/does/not/exist', key: 'k' });
-  assert.strictEqual(plugin.name, 'generate-presentation-index');
-  assert.strictEqual(parentPort.listenerCount('message'), 0);
+  const { createRevelationApp } = require('../../server/app.js');
+  const app = createRevelationApp({ env: {}, argv: [], parentPort, presentationsDir: '/does/not/exist', key: 'k' });
+  assert.strictEqual(typeof app.router, 'function');
+  assert.strictEqual(parentPort.listenerCount('message'), 0, 'no parent-port listener before start()');
   assert.strictEqual(JSON.stringify(process.env), before);
-  assert.strictEqual(typeof createRevelationPlugin, 'function');
-  assert.strictEqual(require('../../vite.plugins.js'), createRevelationPlugin, 'the default export is the factory (vite.config.js calls it with no arguments)');
+  app.close();
 });

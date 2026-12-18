@@ -1,11 +1,7 @@
-// Starts a REAL REVELation server on an ephemeral port, against throwaway directories, in this
-// process. Two implementations behind one interface, so every tests/server/ suite runs against both:
-//   plain  server/main.js (Node http + express) — what the app runs
-//   vite   Vite's dev server with vite.plugins.js — kept until Vite is removed
-// Chosen by REVELATION_TEST_SERVER (default: plain); `npm run tests` runs the server suites once per
-// implementation. Both build the app with explicit options (server/config.js, server/app.js), so
-// nothing here touches process.env or process.parentPort and any number of servers, in any mode,
-// can run in one test process.
+// Starts a REAL REVELation server (server/main.js, as the app runs it) on an ephemeral port, against
+// throwaway directories, in this process. The app is built with explicit options (server/config.js,
+// server/app.js), so nothing here touches process.env or process.parentPort and any number of
+// servers, in any mode, can run in one test process.
 //
 //   const srv = await startServer({ files: { 'demo/presentation.md': '# hi' } });
 //   await fetch(`${srv.base}/presentations_${srv.key}/index.json`);
@@ -14,11 +10,9 @@
 // Options: files / pluginFiles / adminFiles (relative path -> content, written to the temp dirs),
 // relay (public relay mode), gui (default true), key, standalone (serve the temp dir as a standalone
 // presentations_<key> folder instead of a custom path), debounceMs (index rebuild debounce),
-// ffmpegBin (path), quiet (default true: mute the server's console output while it runs), impl
-// (override the environment's choice).
-// Returns { impl, base, port, key, dirs: { presentations, userData, admin, plugins }, posted, send,
+// ffmpegBin (path), quiet (default true: mute the server's console output while it runs).
+// Returns { base, port, key, dirs: { presentations, userData, admin, plugins }, posted, send,
 // parentPort, setFfmpegBin, lanUrl, subscribe, close }.
-//   impl          'plain' or 'vite'; tests branch on it only for deliberately different behaviour
 //   posted        messages the server sent to the "main process" (parentPort.postMessage)
 //   send          deliver a message as the Electron main process would (parentPort 'message')
 //   lanUrl        http://<non-loopback IPv4>:<port>, or null on a machine without one. Requests made
@@ -37,9 +31,6 @@ const { io } = require('socket.io-client');
 
 const REVELATION_ROOT = path.resolve(__dirname, '..', '..');
 const KEY = 'testkey1';
-const IMPLS = ['plain', 'vite'];
-const DEFAULT_IMPL = process.env.REVELATION_TEST_SERVER || 'plain';
-if (!IMPLS.includes(DEFAULT_IMPL)) throw new Error(`REVELATION_TEST_SERVER must be one of ${IMPLS.join(', ')}`);
 
 function lanAddress() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -131,35 +122,14 @@ function subscribeServerEvents(base, { origin } = {}) {
   });
 }
 
-// --- the two hosts ------------------------------------------------------------------------------
-
-// vite.config.js minus its plugin: the real server settings (cors, aliases, warmup) apply, and the
-// harness supplies a plugin instance configured from options instead of from the environment.
-async function startVite(options) {
-  const vite = await import('vite');
-  const { createRevelationPlugin } = require('../../vite.plugins.js');
-  const loaded = await vite.loadConfigFromFile(
-    { command: 'serve', mode: 'development' }, path.join(REVELATION_ROOT, 'vite.config.js'), REVELATION_ROOT
-  );
-  const config = { ...loaded.config, plugins: [], configFile: false };
-  const server = await vite.createServer({
-    ...config,
-    root: REVELATION_ROOT,
-    plugins: [createRevelationPlugin(options)],
-    logLevel: 'silent',
-    server: { ...config.server, port: 0, host: '0.0.0.0', strictPort: false },
-    optimizeDeps: { noDiscovery: true, include: [] }
-  });
-  await server.listen();
-  return { port: server.httpServer.address().port, close: () => server.close() };
-}
+// --- the host -----------------------------------------------------------------------------------
 
 async function startPlain(options) {
   await ensureVendor();
   const { startRevelationServer } = require('../../server/main.js');
   const server = await startRevelationServer({ port: 0, host: '0.0.0.0', ...options });
   // Tests write files right after starting; a file added during chokidar's initial scan is never
-  // reported, so wait for it (Vite's slower startup used to hide this).
+  // reported, so wait for it.
   await server.watcherReady;
   return { port: server.port, close: () => server.close() };
 }
@@ -174,8 +144,7 @@ async function startServer({
   key = KEY,
   debounceMs = 100,
   ffmpegBin = null,
-  quiet = true,
-  impl = DEFAULT_IMPL
+  quiet = true
 } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'revelation-server-test-'));
   const dirs = {
@@ -220,7 +189,7 @@ async function startServer({
 
   let host;
   try {
-    host = impl === 'vite' ? await startVite(options) : await startPlain(options);
+    host = await startPlain(options);
   } catch (err) {
     if (quiet) { console.log = realLog; console.warn = realWarn; }
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -231,7 +200,6 @@ async function startServer({
   const subscriptions = new Set();
 
   return {
-    impl,
     base: `http://127.0.0.1:${port}`,
     port,
     key,
@@ -255,4 +223,4 @@ async function startServer({
   };
 }
 
-module.exports = { startServer, ensureVendor, REVELATION_ROOT, KEY, IMPLS };
+module.exports = { startServer, ensureVendor, REVELATION_ROOT, KEY };

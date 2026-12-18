@@ -18,8 +18,7 @@ output is written to `tests/_actual/<name>/`.
 ## 2. The server
 
 The back end is one middleware stack, `server/app.js` (`createRevelationApp(options)`), composed from factories in
-`server/` (see the header of each file). Two hosts mount it: `server/main.js`, the plain Node server the app runs, and
-`vite.plugins.js`, the Vite dev-server plugin kept until Vite is removed. Options replace the environment variables
+`server/` (see the header of each file). `server/main.js`, the plain Node server the app runs, mounts it. Options replace the environment variables
 (`server/config.js` lists both); each instance keeps its own state and releases its file watcher, sockets and
 parent-port listener when the server closes. That is what the tests build on.
 
@@ -42,20 +41,17 @@ parent-port listener when the server closes. That is what the tests build on.
 | `brokers.test.cjs` | both socket brokers | sanitizers, isolation between instances, shutdown semantics |
 | `theme-fonts.test.cjs` | `css/source/*.scss`, `scripts/prepare-reveal-themes.js` | offline fonts: compiles every theme as `build:theme` does and fails on any remote URL (Google Fonts or other CDN) or any local font/image file that does not exist; the prepare script leaves `node_modules` untouched |
 
-### Server tests (`server/*.test.cjs`): real servers over HTTP and Socket.IO, once per implementation
+### Server tests (`server/*.test.cjs`): real servers over HTTP and Socket.IO
 
 `helpers/server.cjs` starts a server on an ephemeral port with throwaway directories, built from explicit options (no
-`process.env`, no `process.parentPort`). `REVELATION_TEST_SERVER` picks the implementation: `plain` (default,
-`server/main.js`) or `vite` (`vite.plugins.js` inside Vite, with the settings from `vite.config.js`); `npm run tests` runs
-every server suite once with each. It returns `{ impl, base, dirs, send, posted, parentPort, setFfmpegBin, lanUrl,
+`process.env`, no `process.parentPort`). It returns `{ base, dirs, send, posted, parentPort, setFfmpegBin, lanUrl,
 subscribe, close }`: `send()` delivers a message as the Electron main process would, and `subscribe(base?, { origin }?)`
-connects to `/server-events-socket` as a page does. Tests branch on `impl` only for deliberately different behaviour. The
-plain server needs `dist/vendor/`; the helper builds it when missing.
+connects to `/server-events-socket` as a page does. The server needs `dist/vendor/`; the helper builds it when missing.
 
 | File | Covers |
 |------|--------|
 | `custom-gui.test.cjs` | the wrapper's configuration end to end: index generation and cache, loopback gates from a real non-loopback address, `Origin: null`, URL rewrites, CSP hash, `/media-share`, `/thumbs`, `/publish`, `/admin`, watcher-driven reindexing |
-| `serving-contract.test.cjs` | what the host provides beyond the stack and the pages rely on: every page is HTML and every inline script it carries (the import map) is allowed by its CSP; the whole script/module/stylesheet graph of each page resolves (bare specifiers only through an import map) with the right types; run-time assets (translations, themes, `/oldcss`); presentation-file types, `Cache-Control`, ETag/Last-Modified 304s, Range and HEAD; reload events (`reload-presentations`, `presentations-index-updated`, `reload-media`) from loopback and the LAN; loopback gates under `?raw`/`?import`/...; no path escapes the served trees. The last section pins the Vite-only surface (project root, `node_modules`, `/@vite/client`, the 200 HTML fallback for missing files) and expects 404 from the plain server. `/css/` checks need `npm run build:theme` and are skipped with a diagnostic otherwise |
+| `serving-contract.test.cjs` | what the host provides beyond the stack and the pages rely on: every page is HTML and every inline script it carries (the import map) is allowed by its CSP; the whole script/module/stylesheet graph of each page resolves (bare specifiers only through an import map) with the right types; run-time assets (translations, themes, `/oldcss`); presentation-file types, `Cache-Control`, ETag/Last-Modified 304s, Range and HEAD; reload events (`reload-presentations`, `presentations-index-updated`, `reload-media`) from loopback and the LAN; loopback gates under `?raw`/`?import`/...; no path escapes the served trees. The last section checks that what Vite's dev server used to serve (project root, `node_modules`, `/@vite/client`, an HTML fallback for missing files) is a 404. `/css/` checks need `npm run build:theme` and are skipped with a diagnostic otherwise |
 | `server-events-client.test.cjs` | `js/server-events.js` (the pages' live-reload helper) run in Node against a real server: delivery to the right subscribers, a failing handler does not stop the others, unsubscribe, and inert in offline and hosted exports |
 | `pip.test.cjs` | `pip.html` as served: strict CSP, no inline script, modules served; (also listed in the relay 404 surface) |
 | `relay.test.cjs` | public relay mode: deny-by-default 404 surface, no peer endpoints, remote UI, both sockets |

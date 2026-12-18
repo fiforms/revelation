@@ -1,6 +1,6 @@
 // js/server-events.js — live-reload notices from the REVELation server (browser side of
-// server/server-events.js). Replaces the pages' `import.meta.hot.on(...)` listeners, which only
-// worked under Vite's dev server.
+// server/server-events.js). (Pages got these over Vite's HMR socket
+// before the app moved off Vite.)
 //
 //   import { onServerEvent } from './server-events.js';
 //   onServerEvent('reload-presentations', ({ slug, mdFile }) => { ... });   // -> unsubscribe()

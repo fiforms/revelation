@@ -15,7 +15,7 @@
 // The signature constructions live in ./peer-protocol.js, which the wrapper's follower side
 // (lib/peerAuth.js) loads too, so the two sides cannot drift apart.
 //
-// This file runs in the Vite utility process, which is the only writer of the
+// This file runs in the server's utility process, which is the only writer of the
 // follower store. The Electron main process reads the store to display it and
 // asks this process (via parentPort) to forget followers and to fan commands
 // out to followers. There is deliberately no HTTP endpoint for sending

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // =============================================================================
-// server/main.js — the REVELation server without Vite: Node http/https + express hosting the stack
-// from server/app.js, plus the app's own static files. Replaces `vite` at run time (TODO.md in the
-// wrapper, "Replace the Vite dev server at runtime").
+// server/main.js — the REVELation server: Node http/https + express hosting the stack from
+// server/app.js, plus the app's own static files. (It replaced Vite's dev server; the env names
+// VITE_HTTPS_* and the wrapper's `viteServerPort` setting are left from then.)
 //
-// CLI (the wrapper forks this as an Electron utility process, as it did vite/bin/vite.js):
+// CLI (the wrapper forks this as an Electron utility process):
 //   node server/main.js [--port 8000] [--host [address]] [--public-server]
 //     --host alone listens on every interface (network mode); without it, on localhost only.
-//     HTTPS when VITE_HTTPS_CERT and VITE_HTTPS_KEY are both set (same names as under Vite).
+//     HTTPS when VITE_HTTPS_CERT and VITE_HTTPS_KEY are both set.
 //     Everything else comes from the environment variables listed in server/config.js.
 //   The port is strict: if it is taken the process exits non-zero (the wrapper picks a free port
-//   first; silently moving to another port, as Vite did, would leave the wrapper on the wrong one).
+//   first; silently moving to another port would leave the wrapper on the wrong one).
 //
 // API (tests):
 //   startRevelationServer({ port = 8000, host = 'localhost', https = null, ...appOptions })
@@ -21,7 +21,7 @@
 //   the pages in server/pages.js PAGES, transformed (speaker-view hash, import map)
 //   /js/**        the browser modules (js/), unbundled
 //   /vendor/**    dist/vendor/: the npm packages the pages import, built by `npm run build:vendor`
-//   /**           assets/ (what Vite called publicDir: /oldcss/<version>/...)
+//   /**           assets/ (/oldcss/<version>/...)
 //   anything else 404. Not the project root, node_modules, server/, scripts/ or any source file.
 // Public relay mode serves only server/public-relay.js's router.
 // =============================================================================

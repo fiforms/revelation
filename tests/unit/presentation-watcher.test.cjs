@@ -1,5 +1,5 @@
 // server/presentation-watcher.js with a fake chokidar and a recording `send`: no file system
-// watching, no Vite. Verifies debouncing, batching, change detection and shutdown.
+// watching, no server. Verifies debouncing, batching, change detection and shutdown.
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('events');

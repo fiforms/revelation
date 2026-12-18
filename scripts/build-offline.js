@@ -3,7 +3,7 @@
 // modules, npm packages included) into one classic script, dist/js/offline-bundle.js, for exported
 // presentations that run without a server (file://, or hosted by the WordPress plugin).
 // lib/exportPresentation.js in the wrapper copies it into standalone/offline exports, and
-// scripts/wp-sync-runtime-assets.js into WordPress/. Replaces `vite build` (same input and output).
+// scripts/wp-sync-runtime-assets.js into WordPress/.
 'use strict';
 const path = require('path');
 const esbuild = require('esbuild');
@@ -24,7 +24,7 @@ async function buildOffline({ outFile = OUT_FILE, quiet = false } = {}) {
     minify: false, // WordPress sync minifies its own copy; this one stays readable
     // Nothing in the offline graph needs import.meta; an iife has none, so esbuild substitutes {}.
     logOverride: { 'empty-import-meta': 'silent' },
-    // socket.io-client's own prebuilt browser ESM (as vite.config.js aliased it): smaller than
+    // socket.io-client's own prebuilt browser ESM: smaller than
     // bundling its sources, and the same file in the vendor modules and the offline bundle.
     alias: { 'socket.io-client': SOCKET_IO_CLIENT_ESM },
     logLevel: quiet ? 'error' : 'warning'

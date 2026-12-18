@@ -6,10 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- This page is served without a key and runs with the wrapper's presentation preload. Only its own
        script runs (no inline script, so a javascript: or data: URL cannot execute here), and it may
-       frame only http(s) pages. connect-src is for Vite's own HMR client, which the dev server injects;
-       the page script makes no requests. The checks in js/pip-core.js are the first line; this is the
+       frame only http(s) pages, and makes no requests. The checks in js/pip-core.js are the first line; this is the
        backstop. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' ws: wss:; frame-src http: https:; base-uri 'none'; object-src 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; frame-src http: https:; base-uri 'none'; object-src 'none'; form-action 'none'" />
   <style>
     :root {
       --pip-color: #00ff00;

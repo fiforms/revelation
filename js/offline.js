@@ -1,5 +1,5 @@
-// offline.js — entry point of the standalone/offline export bundle (`vite build` -> an IIFE at
-// dist/js/offline-bundle.js, see vite.config.js). It pulls in the same modules the live
+// offline.js — entry point of the standalone/offline export bundle (an IIFE at
+// dist/js/offline-bundle.js, built by scripts/build-offline.js). It pulls in the same modules the live
 // presentation page uses; importing presentations.js is what boots the deck. Exported HTML
 // (lib/exportPresentation.js createOfflineHTML) injects the markdown/plugin list/server URLs as
 // window globals (window.offlineMarkdown, __offlinePluginList, revealRemoteServer, ...) before

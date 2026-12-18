@@ -54,7 +54,7 @@ test('options win over the environment', () => {
 
 test('public relay: from the option, the env var (1/true, any case) or --public-server; no directories', () => {
   for (const spec of [{ publicRelay: true, env: {}, argv: [] }, { env: { REVELATION_PUBLIC_SERVER: '1' }, argv: [] },
-    { env: { REVELATION_PUBLIC_SERVER: 'TRUE' }, argv: [] }, { env: {}, argv: ['node', 'vite', '--public-server'] }]) {
+    { env: { REVELATION_PUBLIC_SERVER: 'TRUE' }, argv: [] }, { env: {}, argv: ['node', 'server/main.js', '--public-server'] }]) {
     const c = resolveServerConfig(spec);
     assert.strictEqual(c.mode, 'relay', JSON.stringify(spec));
     assert.strictEqual(c.isPublicServerMode, true);

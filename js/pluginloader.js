@@ -7,7 +7,7 @@
  *   2. under file:// shows a notice and loads nothing;
  *   3. takes the plugin list from `window.__offlinePluginList` (offline/standalone exports) or
  *      fetches `${prefix}/plugins.json` (prefix is `/plugins_<key>`; written by the wrapper's
- *      pluginDirector, served by vite.plugins.js in custom-path mode);
+ *      pluginDirector, served by server/app.js in custom-path mode);
  *   4. for every entry `{ baseURL, clientHookJS, priority, config }` injects
  *      `<script type="module" src="baseURL/clientHookJS">`.
  *
