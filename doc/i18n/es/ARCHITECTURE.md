@@ -70,7 +70,7 @@ Estructura del código fuente:
 1. Un deck se abre en `/presentations_<key>/<slug>/` (o `.../index.html`); `server/app.js` lo reescribe a `/presentation.html?slug=<slug>&key=<key>` mientras el navegador conserva la ruta original. (`.../handout` se reescribe a `/handout.html` de la misma manera.)
 2. `presentation.html` es un stub con una Content-Security-Policy (`script-src 'self'` más un script con hash para la vista del orador de Reveal, que el plugin sustituye al servirse). Carga `/js/translate.js`, `/reveal-remote.js` (define `window.revealRemoteServer`, `presenterPluginsPublicServer`, `presenterLiveRoomId`) y el módulo `/js/presentations.js`.
 3. `presentations.js` extrae la clave de la ruta de la URL, ejecuta el [cargador de plugins](#architecture-plugin-loader), ensambla la lista de plugins de Reveal, crea la instancia de `Reveal` y llama a `loadAndPreprocessMarkdown(deck)` en `js/presentation-bootstrap.js`.
-4. El bootstrap elige el archivo markdown (`?p=` validado por `sanitizeMarkdownFilename`, `presentation.md` por defecto, relativo a la carpeta de la presentación), separa el front matter, resuelve los archivos de idioma de `alternatives:` (`?lang=`), selecciona la hoja de estilo del tema (`/css/<theme>`, o una instantánea congelada `oldcss/<version>/` para decks anteriores al punto de corte de instantáneas), combina `macros:` e `imports:`, carga `_media/index.json` y ejecuta el [compilador](#architecture-compiler).
+4. El bootstrap elige el archivo markdown (`?p=` validado por `sanitizeMarkdownFilename`, `presentation.md` por defecto, relativo a la carpeta de la presentación), separa el front matter, resuelve los archivos de idioma de `alternatives:` (`?lang=`), selecciona la hoja de estilo del tema (`/css/<theme>`), combina `macros:` e `imports:`, carga `_media/index.json` y ejecuta el [compilador](#architecture-compiler).
 5. El markdown compilado recibe comillas tipográficas (salvo con `convertSmartQuotes: false`), pasa por `sanitizeMarkdownEmbeddedHTML`, se coloca en un `<textarea data-template>` para el plugin Markdown de Reveal, y se ejecuta `deck.initialize(config)` con el `config:` del front matter más los reemplazos de runtime (variantes, `forceControls`, interruptores de captura/sin transición).
 6. En `ready`, el árbol de diapositivas renderizado se sanitiza de nuevo (`sanitizeElementTree`) y se activan los comportamientos de `tweaks.js`, los estilos de transición y los hooks de Reveal Remote.
 
@@ -93,7 +93,7 @@ Todo `js/compiler/`, con punto de entrada `markdown-compiler.js` (documentado en
 3. `preprocessMarkdown()` - recorrido línea por línea que delega en `markdown-line-parsers.js` (macros/directivas), `media-line-parsers.js` (alias de medios, imágenes mágicas, atajos de video) y `slide-compiler.js` (ensamblado de diapositivas con estado, macros sticky, diapositivas ocultas, atribución).
 4. `presentation-segments.js` - separación de diapositivas/notas consciente de bloques de código (la usa el handout).
 5. `html-sanitization.js` - etiquetas bloqueadas, eliminación de URL/atributos peligrosos, comprobaciones de animación SVG; se aplica al HTML incrustado en markdown y al HTML renderizado.
-6. `compiler-utils.js` - reglas del separador de notas (`Note:` heredado frente a `:note:` para decks con `version` superior a 0.2.6), validación de nombres de archivo/rutas y `CSS_VERSION_SNAPSHOTS` (qué valores de `version` usan una instantánea CSS congelada).
+6. `compiler-utils.js` - reglas del separador de notas (`Note:` heredado frente a `:note:` para decks con `version` superior a 0.2.6) y validación de nombres de archivo/rutas.
 
 ---
 
@@ -180,7 +180,7 @@ Sin los reemplazos, se usa la primera carpeta `revelation/presentations_*`; `scr
 
 ## Paquete offline / independiente
 
-`npm run build:offline` (`scripts/build-offline.js`, esbuild) compila `js/offline.js` en un único IIFE, `dist/js/offline-bundle.js`. Las exportaciones que hace el wrapper (`lib/exportPresentation.js`) lo copian a `_resources/`, junto con `css/` (fuentes reescritas hacia CDN), las instantáneas `oldcss/<version>/` necesarias, `reveal.css`, `translate.js` y `translations.json`. El HTML generado incrusta el markdown y define `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` y `presenterPluginsPublicServer` antes de cargar el paquete; el bootstrap, el cargador de plugins y `translate.js` se bifurcan según esos globales. Consulta [Hooks de plugins para exportación offline](#architecture-offline-hooks).
+`npm run build:offline` (`scripts/build-offline.js`, esbuild) compila `js/offline.js` en un único IIFE, `dist/js/offline-bundle.js`. Las exportaciones que hace el wrapper (`lib/exportPresentation.js`) lo copian a `_resources/`, junto con `css/` (fuentes reescritas hacia CDN), `reveal.css`, `translate.js` y `translations.json`. El HTML generado incrusta el markdown y define `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` y `presenterPluginsPublicServer` antes de cargar el paquete; el bootstrap, el cargador de plugins y `translate.js` se bifurcan según esos globales. Consulta [Hooks de plugins para exportación offline](#architecture-offline-hooks).
 
 ---
 
@@ -188,7 +188,7 @@ Sin los reemplazos, se usa la primera carpeta `revelation/presentations_*`; `scr
 
 ## Temas
 
-Los temas son fuentes Sass en `css/source/` (compiladas a `css/`, excluido de git, con `npm run watch:theme`/`dev`, o a `dist/css` con `npm run build:theme`). La mayoría de los temas de presentación importan un tema de reveal.js y `custom/layouts.scss` (clases de layout compartidas, variables de color de texto de `custom/text-colors.scss`) y añaden estilos de superposición. Hojas de estilo que no son temas en la misma carpeta: `presentations.scss` (página de biblioteca), `handout.scss`, `medialibrary.css` (CSS simple) y las hojas de variantes `confidencemonitor`, `lowerthirds`, `notes-teleprompter`. Un deck selecciona un tema con `theme: name.css` (validado por `isValidStylesheetPath`); `variant` lo reemplaza para `lowerthirds` y `confidencemonitor`. Las vistas previas de temas están en `css/theme-thumbnails/`. El CSS antiguo congelado vive en `assets/oldcss/<version>/` (excluido de git) y lo elige `resolveLegacyCssFolder()`. Se descarga con `scripts/fetch-oldcss.js` (el `postinstall` de este paquete, o `npm run fetch-oldcss`; `SKIP_BLOBS=1` lo omite durante la instalación).
+Los temas son fuentes Sass en `css/source/` (compiladas a `css/`, excluido de git, con `npm run watch:theme`/`dev`, o a `dist/css` con `npm run build:theme`). La mayoría de los temas de presentación importan un tema de reveal.js y `custom/layouts.scss` (clases de layout compartidas, variables de color de texto de `custom/text-colors.scss`) y añaden estilos de superposición. Hojas de estilo que no son temas en la misma carpeta: `presentations.scss` (página de biblioteca), `handout.scss`, `medialibrary.css` (CSS simple) y las hojas de variantes `confidencemonitor`, `lowerthirds`, `notes-teleprompter`. Un deck selecciona un tema con `theme: name.css` (validado por `isValidStylesheetPath`); `variant` lo reemplaza para `lowerthirds` y `confidencemonitor`. Las vistas previas de temas están en `css/theme-thumbnails/`.
 
 ---
 
@@ -345,7 +345,6 @@ Scripts comunes del framework:
 | `npm run build`     | `build:vendor` (`dist/vendor/` + import map), `build:offline` (paquete sin conexión), `build:theme` (Sass a `dist/css`), `build:fonts`. |
 | `npm run tests`     | Pruebas de fixtures del compilador (`tests:generate` para regenerar las referencias), y después las suites unitarias y de servidor (`tests/README.md`). |
 | `npm run make`      | Genera la estructura base de una presentación en la carpeta `presentations_<key>/` (se crea si no existe). |
-| `npm run fetch-oldcss` | Descarga las instantáneas CSS heredadas en `assets/oldcss/` (también se ejecuta, sin ser fatal, en `npm install`). |
 | `npm run addimages` | Agrega diapositivas de imágenes desde una carpeta (la misma carpeta `presentations_<key>/`). |
 
 ---

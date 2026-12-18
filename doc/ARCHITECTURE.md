@@ -70,7 +70,7 @@ Source layout:
 1. A deck is opened at `/presentations_<key>/<slug>/` (or `.../index.html`); `server/app.js` rewrites that to `/presentation.html?slug=<slug>&key=<key>` while the browser keeps the original path. (`.../handout` is rewritten to `/handout.html` the same way.)
 2. `presentation.html` is a stub with a Content-Security-Policy (`script-src 'self'` plus one hashed script for Reveal's speaker view, substituted at serve time by the plugin). It loads `/js/translate.js`, `/reveal-remote.js` (sets `window.revealRemoteServer`, `presenterPluginsPublicServer`, `presenterLiveRoomId`) and the module `/js/presentations.js`.
 3. `presentations.js` extracts the key from the URL path, runs the [plugin loader](#architecture-plugin-loader), assembles the Reveal plugin list, creates the `Reveal` instance and calls `loadAndPreprocessMarkdown(deck)` in `js/presentation-bootstrap.js`.
-4. The bootstrap picks the markdown file (`?p=` validated by `sanitizeMarkdownFilename`, default `presentation.md`, relative to the presentation folder), splits front matter, resolves `alternatives:` language files (`?lang=`), selects the theme stylesheet (`/css/<theme>`, or a frozen `oldcss/<version>/` snapshot for decks older than the snapshot breakpoint), merges `macros:` and `imports:`, loads `_media/index.json`, and runs the [compiler](#architecture-compiler).
+4. The bootstrap picks the markdown file (`?p=` validated by `sanitizeMarkdownFilename`, default `presentation.md`, relative to the presentation folder), splits front matter, resolves `alternatives:` language files (`?lang=`), selects the theme stylesheet (`/css/<theme>`), merges `macros:` and `imports:`, loads `_media/index.json`, and runs the [compiler](#architecture-compiler).
 5. The compiled markdown is smart-quoted (unless `convertSmartQuotes: false`), passed through `sanitizeMarkdownEmbeddedHTML`, placed in a `<textarea data-template>` for Reveal's Markdown plugin, and `deck.initialize(config)` runs with front-matter `config:` plus runtime overrides (variants, `forceControls`, capture/no-transition switches).
 6. On `ready`, the rendered slide tree is sanitized again (`sanitizeElementTree`) and `tweaks.js` behaviors, transition styles and Reveal Remote hooks attach.
 
@@ -93,7 +93,7 @@ All of `js/compiler/`, entry point `markdown-compiler.js` (documented in that fi
 3. `preprocessMarkdown()` - line scan delegating to `markdown-line-parsers.js` (macros/directives), `media-line-parsers.js` (media aliases, magic images, video shorthands) and `slide-compiler.js` (stateful slide assembly, sticky macros, hidden slides, attribution).
 4. `presentation-segments.js` - fence-aware slide/note splitting (used by the handout).
 5. `html-sanitization.js` - blocked tags, dangerous URL/attribute stripping, SVG animation checks; applied to markdown-embedded HTML and rendered HTML.
-6. `compiler-utils.js` - note separator rules (`Note:` legacy vs `:note:` for decks with `version` above 0.2.6), filename/path validation, and `CSS_VERSION_SNAPSHOTS` (which `version` values use a frozen CSS snapshot).
+6. `compiler-utils.js` - note separator rules (`Note:` legacy vs `:note:` for decks with `version` above 0.2.6) and filename/path validation.
 
 ---
 
@@ -178,7 +178,7 @@ Without the overrides, the first `revelation/presentations_*` folder is used; `s
 
 ## Offline / Standalone Bundle
 
-`npm run build:offline` (`scripts/build-offline.js`, esbuild) builds `js/offline.js` into one IIFE, `dist/js/offline-bundle.js`. Exports made by the wrapper (`lib/exportPresentation.js`) copy it to `_resources/`, together with `css/` (fonts rewritten to CDN), needed `oldcss/<version>/` snapshots, `reveal.css`, `translate.js` and `translations.json`. The generated HTML embeds the markdown and sets `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` and `presenterPluginsPublicServer` before loading the bundle; the bootstrap, plugin loader and `translate.js` branch on those globals. See [Offline Export Plugin Hooks](#architecture-offline-hooks).
+`npm run build:offline` (`scripts/build-offline.js`, esbuild) builds `js/offline.js` into one IIFE, `dist/js/offline-bundle.js`. Exports made by the wrapper (`lib/exportPresentation.js`) copy it to `_resources/`, together with `css/` (fonts rewritten to CDN), `reveal.css`, `translate.js` and `translations.json`. The generated HTML embeds the markdown and sets `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` and `presenterPluginsPublicServer` before loading the bundle; the bootstrap, plugin loader and `translate.js` branch on those globals. See [Offline Export Plugin Hooks](#architecture-offline-hooks).
 
 ---
 
@@ -186,7 +186,7 @@ Without the overrides, the first `revelation/presentations_*` folder is used; `s
 
 ## Themes
 
-Themes are Sass sources in `css/source/` (compiled to the git-ignored `css/` by `npm run watch:theme`/`dev`, or to `dist/css` by `npm run build:theme`). Most slideshow themes import a reveal.js theme and `custom/layouts.scss` (shared layout classes, text-color variables from `custom/text-colors.scss`) and add overlay styles. Fonts are local: `css/fonts/<family>/` holds each family's CSS and files, and `css/fonts/greek-fallback.css` gives Lato, Montserrat, Quicksand and League Gothic Greek glyphs from Open Sans. reveal.js themes that import Google Fonts are patched by `scripts/prepare-reveal-themes.js` into the git-ignored `.theme-shim/` (first on the Sass load path; `node_modules` is never edited), so never add a `fonts.googleapis.com` URL. Non-theme stylesheets in the same folder: `presentations.scss` (library page), `handout.scss`, `medialibrary.css` (plain CSS), and the variant sheets `confidencemonitor`, `lowerthirds`, `notes-teleprompter`. A deck selects a theme with `theme: name.css` (validated by `isValidStylesheetPath`); `variant` overrides it for `lowerthirds` and `confidencemonitor`. Theme previews are in `css/theme-thumbnails/`. Frozen older CSS lives in `assets/oldcss/<version>/` (git-ignored) and is chosen by `resolveLegacyCssFolder()`. It is downloaded by `scripts/fetch-oldcss.js` (this package's `postinstall`, or `npm run fetch-oldcss`; `SKIP_BLOBS=1` skips it at install).
+Themes are Sass sources in `css/source/` (compiled to the git-ignored `css/` by `npm run watch:theme`/`dev`, or to `dist/css` by `npm run build:theme`). Most slideshow themes import a reveal.js theme and `custom/layouts.scss` (shared layout classes, text-color variables from `custom/text-colors.scss`) and add overlay styles. Fonts are local: `css/fonts/<family>/` holds each family's CSS and files, and `css/fonts/greek-fallback.css` gives Lato, Montserrat, Quicksand and League Gothic Greek glyphs from Open Sans. reveal.js themes that import Google Fonts are patched by `scripts/prepare-reveal-themes.js` into the git-ignored `.theme-shim/` (first on the Sass load path; `node_modules` is never edited), so never add a `fonts.googleapis.com` URL. Non-theme stylesheets in the same folder: `presentations.scss` (library page), `handout.scss`, `medialibrary.css` (plain CSS), and the variant sheets `confidencemonitor`, `lowerthirds`, `notes-teleprompter`. A deck selects a theme with `theme: name.css` (validated by `isValidStylesheetPath`); `variant` overrides it for `lowerthirds` and `confidencemonitor`. Theme previews are in `css/theme-thumbnails/`.
 
 ---
 
@@ -341,7 +341,6 @@ Common framework scripts:
 | `npm run build`     | `build:vendor` (`dist/vendor/` + import map), `build:offline` (offline bundle), `build:theme` (Sass to `dist/css`), `build:fonts`. |
 | `npm run tests`     | Compiler fixture tests (`tests:generate` to regenerate references), then the unit and server suites (`tests/README.md`). |
 | `npm run make`      | Scaffold a presentation into the `presentations_<key>/` folder (created if missing). |
-| `npm run fetch-oldcss` | Download the legacy CSS snapshots into `assets/oldcss/` (also runs, non-fatally, on `npm install`). |
 | `npm run addimages` | Append image slides from folder input (same `presentations_<key>/` folder). |
 
 ---

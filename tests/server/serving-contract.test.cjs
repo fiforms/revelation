@@ -199,11 +199,6 @@ test('files the pages load at run time (not reachable from the HTML) are served'
   } else {
     t.diagnostic('dist/css is not built; theme stylesheets were not checked');
   }
-  // assets/ is served at / (Vite's publicDir): the per-version theme snapshots.
-  const oldcss = path.join(REVELATION_ROOT, 'assets', 'oldcss');
-  const version = fs.existsSync(oldcss) && fs.readdirSync(oldcss).find((v) => fs.existsSync(path.join(oldcss, v, 'black.css')));
-  if (version) expect.push([`/oldcss/${version}/black.css`, /text\/css/]);
-  else t.diagnostic('assets/oldcss has no snapshot (npm run fetch-oldcss); /oldcss was not checked');
 
   for (const [p, type] of expect) {
     const res = await raw(srv.base, p);

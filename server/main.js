@@ -21,7 +21,7 @@
 //   the pages in server/pages.js PAGES, transformed (speaker-view hash, import map)
 //   /js/**        the browser modules (js/), unbundled
 //   /vendor/**    dist/vendor/: the npm packages the pages import, built by `npm run build:vendor`
-//   /**           assets/ (/oldcss/<version>/...)
+//   /**           assets/
 //   anything else 404. Not the project root, node_modules, server/, scripts/ or any source file.
 // Public relay mode serves only server/public-relay.js's router.
 // =============================================================================

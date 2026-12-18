@@ -127,7 +127,7 @@ parte del modelo, no una brecha en él.
 |---|---|---|
 | `/`, `/presentations.html`, `/presentation.html`, `/handout.html`, `/media-library.html` | T3 | ninguna — las páginas listadas en `server/pages.js`. No se sirve nada más de la raíz del proyecto: ni `node_modules`, `server/`, `scripts/`, `package.json` ni otro código fuente; cualquier otra ruta es un 404 en texto plano (sin respaldo HTML) |
 | `/js/**`, `/vendor/**` | T3 | ninguna (los módulos del navegador y el paquete vendor compilado desde paquetes npm; sin secretos) |
-| `/css/**`, `/oldcss/<ver>/**` | T3 | ninguna (temas compilados desde `dist/css` o `css/`, y `assets/`; sin secretos) |
+| `/css/**` | T3 | ninguna (temas compilados desde `dist/css` o `css/`; sin secretos) |
 | `/reveal-remote.js` | T3 | ninguna — lo genera el wrapper: las URL de los servidores de sockets y `presenterLiveRoomId` (consulta la tabla de secretos) |
 | `/pip.html`, `/js/pip*.js` | T3 | ninguna, pero la página valida su propia entrada e incluye una CSP (consulta "Mecanismos de aplicación en uso"); no lo sirve el relay público |
 | `/presentations_<key>/**` | T1 | clave en la ruta |
