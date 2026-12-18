@@ -1092,13 +1092,20 @@ function getSelectedPanelHost() {
 
 // sidebar.js (injected by sidebarloader.js) can finish after the panel is first rendered, in which
 // case the host was parked under the <h1>. Move it into the sidebar slot once that appears.
-if (window.electronAPI && !document.getElementById('sidebar-current-presentation')) {
+// The slot may already exist by the time this runs: the top-level `await getAppConfig()` above
+// suspends this module, letting DOMContentLoaded fire and sidebar.js load, while the
+// fetchPresentationIndex() started earlier may already have rendered the panel under the <h1>.
+// So adopt the host immediately when the slot is present, and only observe when it is not.
+function adoptPanelHostIntoSidebarSlot() {
+  const slot = document.getElementById('sidebar-current-presentation');
+  if (!slot) return false;
+  const host = document.getElementById('selected-presentation-panel-host');
+  if (host && host.parentElement !== slot) slot.prepend(host);
+  return true;
+}
+if (window.electronAPI && !adoptPanelHostIntoSidebarSlot()) {
   const slotObserver = new MutationObserver(() => {
-    const slot = document.getElementById('sidebar-current-presentation');
-    if (!slot) return;
-    slotObserver.disconnect();
-    const host = document.getElementById('selected-presentation-panel-host');
-    if (host && host.parentElement !== slot) slot.prepend(host);
+    if (adoptPanelHostIntoSidebarSlot()) slotObserver.disconnect();
   });
   slotObserver.observe(document.documentElement, { childList: true, subtree: true });
 }
