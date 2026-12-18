@@ -13,7 +13,6 @@
 //   its owner). Created by server/app.js (in every mode, relay included).
 const crypto = require('crypto');
 const { Server } = require('socket.io');
-const { v4: uuidv4 } = require('uuid');
 const { toDataURL: qrToDataURL } = require('qrcode');
 
 const REVEAL_REMOTE_SOCKET_PATH = '/socket.io';
@@ -39,7 +38,7 @@ function createRevealRemoteBroker() {
   let io = null;
   const states = {};
   const multiplexes = {};
-  const hashSecret = uuidv4();
+  const hashSecret = crypto.randomUUID();
 
   function mkHash(remoteId, multiplexId) {
     return crypto.createHash('sha256')
@@ -60,8 +59,8 @@ function createRevealRemoteBroker() {
     }
 
     if (remoteId === null) {
-      remoteId = uuidv4();
-      multiplexId = uuidv4();
+      remoteId = crypto.randomUUID();
+      multiplexId = crypto.randomUUID();
       hash = mkHash(remoteId, multiplexId);
     }
 

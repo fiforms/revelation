@@ -8,6 +8,9 @@
  * modes, selection side panel / flyouts, slideshow-options lightbox, handout/PDF/peer actions,
  * and (Electron only) the info panel and toasts via window.electronAPI. All metadata is
  * rendered through escapeHTML(). Requires ?key=.
+ * Optional ?tap=open: a click (tap) on a card opens the presentation instead of selecting it, and
+ * the standalone side pane is not shown (the Android app, where double-tap does not reach the page;
+ * long-press still opens the context menu with the same actions).
  */
 import { pluginLoader } from './pluginloader.js';
 import { createInfoPanel } from './info-panel.js';
@@ -21,6 +24,7 @@ import { onServerEvent } from './server-events.js';
 const urlParams = new URLSearchParams(window.location.search);
 const url_key = urlParams.get('key');
 const url_prefix = `/presentations_${url_key}`;
+const openOnTap = urlParams.get('tap') === 'open';
 
 const container = document.getElementById('presentation-list');
 let selectedCardElement = null;
@@ -259,7 +263,8 @@ function createCardEntry() {
 
   card.addEventListener('click', (e) => {
     e.preventDefault();
-    selectPresentation(entry.pres, card);
+    if (openOnTap) openPrimaryPresentation(entry.pres);
+    else selectPresentation(entry.pres, card);
   });
 
   card.addEventListener('dblclick', (e) => {
@@ -1023,7 +1028,7 @@ function setStandaloneSidebarOpen(open) {
 }
 
 function ensureStandalonePanelHost() {
-  if (!isStandaloneMode || document.getElementById('sidebar-current-presentation')) return null;
+  if (!isStandaloneMode || openOnTap || document.getElementById('sidebar-current-presentation')) return null;
 
   let shell = document.getElementById('standalone-selected-sidebar');
   if (!shell) {

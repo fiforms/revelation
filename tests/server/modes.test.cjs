@@ -117,6 +117,21 @@ test('close() releases the file watcher and the parent-port listener', async () 
   assert.deepStrictEqual(lines.filter((l) => /UNLINK|Folder deleted|Triggering reload/.test(l)), [], 'the watcher saw nothing after close');
 });
 
+test('watch: false starts no watcher; rebuild-index refreshes the index and tells pages', async () => {
+  const srv = await start({ watch: false, files: { 'a/presentation.md': front('A') } });
+  const titles = async () => (await (await fetch(`${srv.base}/presentations_${srv.key}/index.json`)).json()).map((e) => e.title).sort();
+  assert.deepStrictEqual(await titles(), ['A']);
+  fs.mkdirSync(path.join(srv.dirs.presentations, 'b'));
+  fs.writeFileSync(path.join(srv.dirs.presentations, 'b', 'presentation.md'), front('B'));
+  await sleep(400); // longer than the test debounce: a watcher would have picked it up by now
+  assert.deepStrictEqual(await titles(), ['A'], 'nothing watches the folder');
+  const sub = await srv.subscribe();
+  const notice = sub.next('presentations-index-updated');
+  srv.send({ type: 'rebuild-index' });
+  await notice;
+  assert.deepStrictEqual(await titles(), ['A', 'B']);
+});
+
 test('creating the app has no side effects until start()', () => {
   const { EventEmitter } = require('events');
   const parentPort = new EventEmitter();

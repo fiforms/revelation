@@ -14,11 +14,15 @@
 // }
 // Creating the app reads the configuration and nothing else; start() does the work. Each instance
 // owns its state (tokens, sockets, watcher), so several can live in one process (the tests do).
-// Options beyond server/config.js: parentPort (default process.parentPort), indexRebuildDebounceMs.
+// Options beyond server/config.js: parentPort (default process.parentPort), indexRebuildDebounceMs,
+// watch (default true; false = no chokidar watcher, for hosts whose files change only through the host
+// itself, e.g. the Android app: it sends {type:'rebuild-index'} after an import instead).
 // Parent-port messages: media tokens (server/media-share.js), peer commands (server/peer-server.js)
 // {type:'presentation-saved', slug, mdFile} (an unchanged save -> `reload-presentations`) and
 // {type:'presentation-reload-now', slug, mdFile, requestId} (the builder's re-link: flush the watcher,
-// send `reload-presentations` with force: true, reply {type:'presentation-reload-now-done', requestId}).
+// send `reload-presentations` with force: true, reply {type:'presentation-reload-now-done', requestId}) and
+// {type:'rebuild-index'} (regenerate both indexes now and send `presentations-index-updated`; for
+// hosts that run with watch: false).
 //
 // THE STACK, in order (TRUST TIERS T0..T4 are defined in doc/SECURITY.md):
 //   #  route / purpose                                         trust gate
@@ -227,6 +231,13 @@ function createRevelationApp(options = {}) {
     parentPort?.postMessage({ type: 'presentation-reload-now-done', requestId: requestId || null });
   }
 
+  // What the watcher does after a batch of changes, on request: used when there is no watcher.
+  function rebuildIndex() {
+    index.safeGenerate('rebuild-index');
+    index.generateMediaIndex();
+    serverEvents.send({ type: 'custom', event: 'presentations-index-updated', data: { changes: [] } });
+  }
+
   function start(httpServer) {
     if (started) return watcher ? watcher.ready() : Promise.resolve();
     started = true;
@@ -235,6 +246,7 @@ function createRevelationApp(options = {}) {
         if (!data || typeof data !== 'object') return;
         if (data.type === 'presentation-saved') { announceSaved(data); return; }
         if (data.type === 'presentation-reload-now') { reloadNow(data); return; }
+        if (data.type === 'rebuild-index') { rebuildIndex(); return; }
         if (!mediaShare.handleParentMessage(data)) peerServer.handleParentMessage(data);
       };
       parentPort.on('message', parentListener);
@@ -255,6 +267,7 @@ function createRevelationApp(options = {}) {
     revealRemote.attach(httpServer);
     serverEvents.attach(httpServer);
 
+    if (options.watch === false) return Promise.resolve();
     watcher = createPresentationWatcher({
       presentationsDir: config.presentationsDir,
       index,
@@ -284,7 +297,7 @@ function createRevelationApp(options = {}) {
   }
 
   return {
-    config, router, start, startupUrl, close,
+    config, router, start, startupUrl, close, rebuildIndex,
     // For tests: the parts below are otherwise internal.
     index, mediaShare, peerServer
   };

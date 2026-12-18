@@ -144,6 +144,7 @@ async function startServer({
   key = KEY,
   debounceMs = 100,
   ffmpegBin = null,
+  watch = true,
   quiet = true
 } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'revelation-server-test-'));
@@ -173,6 +174,7 @@ async function startServer({
     parentPort,
     indexRebuildDebounceMs: debounceMs,
     ffmpegBin: () => currentFfmpeg,
+    ...(watch ? {} : { watch: false }),
     ...(relay
       ? { publicRelay: true }
       : standalone
