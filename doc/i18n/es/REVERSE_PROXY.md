@@ -20,7 +20,7 @@ Las rutas que conviene exponer a través del proxy son:
 | `/_remote/ui/` | Interfaz estática del controlador telefónico/tableta de Reveal Remote |
 | `/presentations_<clave>/` | Opcional — proxifica solo si deseas servir presentaciones completas desde la URL pública |
 
-Todo lo demás (recursos de la interfaz de Vite, etc.) puede proxificarse o no, según tus necesidades.
+Todo lo demás (las páginas y scripts de la aplicación, etc.) puede proxificarse o no, según tus necesidades.
 
 ---
 

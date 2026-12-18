@@ -9,7 +9,7 @@
 * [Flujo de solicitudes: presentation.html](#architecture-request-flow)
 * [Pipeline del compilador](#architecture-compiler)
 * [Contrato del cargador de plugins](#architecture-plugin-loader)
-* [Superficie del servidor (vite.plugins.js)](#architecture-server)
+* [Superficie del servidor (server/)](#architecture-server)
 * [Variables de entorno](#architecture-env)
 * [Paquete offline / independiente](#architecture-offline-bundle)
 * [Temas](#architecture-themes)
@@ -41,8 +41,11 @@ Estructura del código fuente:
 
 | Ruta | Función |
 | ---- | ------- |
-| `vite.config.js`, `vite.plugins.js` | Configuración de Vite y el back end del servidor (un plugin de Vite, `createRevelationPlugin(options)`), que compone los módulos de `server/` |
-| `server/*.js` | Las partes del servidor, cada una una fábrica que puede importarse y probarse por separado: `config` (modo y rutas), `presentation-index`, `presentation-watcher`, `media-share`, `thumbnails`, `access-gates`, `presenter-plugins-broker`, `reveal-remote-broker`, `public-relay` |
+| `server/main.js` | El servidor: Node http/https + express (`node server/main.js [--port] [--host]`). Sirve las páginas listadas en `server/pages.js`, `js/`, `dist/vendor/` en `/vendor` y `assets/` en `/`, después de la pila de `server/app.js`; todo lo demás es 404 |
+| `server/app.js` | El back end como un único Router de express (`createRevelationApp(options)`), compuesto a partir de los demás módulos de `server/` |
+| `server/pages.js` | La lista de páginas y la transformación que se aplica al servirlas: el hash CSP de la vista del orador y el import map (con su hash CSP) |
+| `scripts/build-vendor.js`, `scripts/build-offline.js` | esbuild: los paquetes npm que importan las páginas, como módulos ES en `dist/vendor/` más `importmap.json`; y el paquete sin conexión |
+| `server/*.js` | Las partes del servidor, cada una una fábrica que puede importarse y probarse por separado: `config` (modo y rutas), `presentation-index`, `presentation-watcher`, `server-events`, `media-share`, `thumbnails`, `access-gates`, `presenter-plugins-broker`, `reveal-remote-broker`, `public-relay` |
 | `server/peer-server.js` | Endpoints HTTP de emparejamiento de peers y el socket `/peer-commands` (lado maestro) |
 | `server/peer-protocol.js` | Las construcciones de firma de peers (dominios, nonces, firmar/verificar), compartidas con el lado seguidor del wrapper |
 | `server/network.js` | `isLoopbackAddress` / `normalizeRemoteAddress` |
@@ -64,7 +67,7 @@ Estructura del código fuente:
 
 ## Flujo de solicitudes: presentation.html
 
-1. Un deck se abre en `/presentations_<key>/<slug>/` (o `.../index.html`); `vite.plugins.js` lo reescribe a `/presentation.html?slug=<slug>&key=<key>` mientras el navegador conserva la ruta original. (`.../handout` se reescribe a `/handout.html` de la misma manera.)
+1. Un deck se abre en `/presentations_<key>/<slug>/` (o `.../index.html`); `server/app.js` lo reescribe a `/presentation.html?slug=<slug>&key=<key>` mientras el navegador conserva la ruta original. (`.../handout` se reescribe a `/handout.html` de la misma manera.)
 2. `presentation.html` es un stub con una Content-Security-Policy (`script-src 'self'` más un script con hash para la vista del orador de Reveal, que el plugin sustituye al servirse). Carga `/js/translate.js`, `/reveal-remote.js` (define `window.revealRemoteServer`, `presenterPluginsPublicServer`, `presenterLiveRoomId`) y el módulo `/js/presentations.js`.
 3. `presentations.js` extrae la clave de la ruta de la URL, ejecuta el [cargador de plugins](#architecture-plugin-loader), ensambla la lista de plugins de Reveal, crea la instancia de `Reveal` y llama a `loadAndPreprocessMarkdown(deck)` en `js/presentation-bootstrap.js`.
 4. El bootstrap elige el archivo markdown (`?p=` validado por `sanitizeMarkdownFilename`, `presentation.md` por defecto, relativo a la carpeta de la presentación), separa el front matter, resuelve los archivos de idioma de `alternatives:` (`?lang=`), selecciona la hoja de estilo del tema (`/css/<theme>`, o una instantánea congelada `oldcss/<version>/` para decks anteriores al punto de corte de instantáneas), combina `macros:` e `imports:`, carga `_media/index.json` y ejecuta el [compilador](#architecture-compiler).
@@ -114,13 +117,13 @@ window.RevelationPlugins['myplugin'] = {
 
 <a id="architecture-server"></a>
 
-## Superficie del servidor (vite.plugins.js y server/)
+## Superficie del servidor (server/)
 
-El servidor Vite es todo el back end. La pila de middleware en orden de registro (el detalle completo y los niveles de confianza están en el banner de comentarios sobre `createRevelationPlugin()` en `vite.plugins.js` y en [SECURITY.md](SECURITY.md)); el código de cada fila vive en el módulo de `server/` indicado en el encabezado de ese archivo:
+`server/main.js` es todo el back end. La pila de middleware de `server/app.js`, en orden de registro (el detalle completo y los niveles de confianza están en el banner de comentarios al principio de `server/app.js` y en [SECURITY.md](SECURITY.md)); el código de cada fila vive en el módulo de `server/` indicado en el encabezado de ese archivo:
 
 | Ruta | Propósito | Compuerta |
 | ---- | --------- | --------- |
-| comprobación de origen del sandbox | `Origin: null` (iframe de vista previa del builder) solo desde loopback | loopback |
+| comprobación de origen del sandbox | `Origin: null` (cualquier iframe con sandbox) rechazado; sin cabeceras CORS | 403 excepto `/peer/*` |
 | `/media-share/<token>` | Flujo con soporte de rangos de un archivo registrado por Electron | token de 192 bits |
 | `/css/reveal.js/dist` | CSS base de Reveal | ninguna |
 | `/publish/<key>.html`, `.rev` | Pantallas de publicación por URL para navegadores/TV de la LAN | clave de 64 bits en el nombre de archivo |
@@ -133,18 +136,20 @@ El servidor Vite es todo el back end. La pila de middleware en orden de registro
 | `/presentations_<key>/`, `/plugins_<key>/` (modo de ruta personalizada) | Árboles estáticos de presentaciones y plugins | clave en la ruta |
 | `/thumbs_<key>/<slug>/<file>` (modo de ruta personalizada) | Miniaturas JPEG de 320px con ffmpeg, en caché en `.thumbs/` | clave en la ruta |
 | `/admin/**` | La interfaz `http_admin/` del wrapper | loopback |
+| después, en `server/main.js` | las páginas, `/js/**`, `/vendor/**`, `assets/`; cualquier otra cosa, un 404 en texto plano | ninguna |
 
 ---
 
-Tres servidores Socket.IO comparten el único servidor HTTP, cada uno en su propio `path` (usan el espacio de nombres `/` predeterminado; no hay espacios de nombres personalizados):
+Cuatro servidores Socket.IO comparten el único servidor HTTP, cada uno en su propio `path` (usan el espacio de nombres `/` predeterminado; no hay espacios de nombres personalizados):
 
 | Ruta | Archivo | Propósito | Autenticación |
 | ---- | ------- | --------- | ------------- |
 | `/socket.io` | `server/reveal-remote-broker.js` | Broker de Reveal Remote: roles `presenter`, `remote`, `follower` | UUID de canal |
 | `/presenter-plugins-socket` | `server/presenter-plugins-broker.js` | Salas de plugins de colaboración (`presenter-plugin:join` / `presenter-plugin:event`) | solo id de sala |
 | `/peer-commands` | `server/peer-server.js` | Comandos de sincronización de diapositivas del maestro a los seguidores | token bearer firmado con RSA |
+| `/server-events-socket` | `server/server-events.js` | Avisos de recarga en vivo a las páginas (solo recepción; lado del navegador `js/server-events.js`) | solo mismo origen |
 
-El plugin también vigila el directorio de presentaciones (chokidar) y emite eventos personalizados de HMR de Vite: `reload-presentations`, `presentations-index-updated`, `reload-media`. Aquí se generan `presentations/index.json` (lista de la biblioteca) y `_media/index.json` (agregado de los archivos sidecar de medios).
+La aplicación también vigila el directorio de presentaciones (chokidar, `server/presentation-watcher.js`) y envía `reload-presentations`, `presentations-index-updated` y `reload-media` por `/server-events-socket`. Un guardado del constructor que deja el archivo igual también se anuncia, a petición del wrapper (mensaje de parent-port `presentation-saved`). Una presentación en vivo espera al siguiente cambio de diapositiva antes de recargarse, salvo que el deck se guarde dos veces en la misma diapositiva; la vista previa del constructor se recarga de inmediato (`setHotReloading()` en `js/presentations.js`). Aquí se generan `presentations/index.json` (lista de la biblioteca) y `_media/index.json` (agregado de los archivos sidecar de medios).
 
 El **modo de relay público** (`REVELATION_PUBLIC_SERVER=1`, `--public-server` o `npm run relay`) registra solo `/socket.io`, `/presenter-plugins-socket`, `/_remote/ui/**` y una cadena de disponibilidad en `/`; todo lo demás es 404 y no se necesita directorio de presentaciones. Consulta `doc/dev/PUBLIC_RELAY.md` en el repositorio externo.
 
@@ -163,7 +168,7 @@ El **modo de relay público** (`REVELATION_PUBLIC_SERVER=1`, `--public-server` o
 | `USER_DATA_DIR` | userData del wrapper: configuración de peers y almacén de seguidores, `publish/`, caché local de índices |
 | `REVELATION_GUI=1` | Modo Electron: css desde `dist/css`, caché de índices en userData, sin generación del deck README |
 | `REVELATION_PUBLIC_SERVER=1` | Modo de relay público |
-| `VITE_HTTPS_CERT`, `VITE_HTTPS_KEY` | Habilitan HTTPS en `vite.config.js` |
+| `VITE_HTTPS_CERT`, `VITE_HTTPS_KEY` | Habilitan HTTPS (rutas a los archivos PEM; los nombres vienen de cuando el servidor era Vite) |
 
 ---
 
@@ -175,7 +180,7 @@ Sin los reemplazos, se usa la primera carpeta `revelation/presentations_*`; `scr
 
 ## Paquete offline / independiente
 
-`npm run vite:build` compila solo `js/offline.js` en un único IIFE, `dist/js/offline-bundle.js`. Las exportaciones que hace el wrapper (`lib/exportPresentation.js`) lo copian a `_resources/`, junto con `css/` (fuentes reescritas hacia CDN), las instantáneas `oldcss/<version>/` necesarias, `reveal.css`, `translate.js` y `translations.json`. El HTML generado incrusta el markdown y define `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` y `presenterPluginsPublicServer` antes de cargar el paquete; el bootstrap, el cargador de plugins y `translate.js` se bifurcan según esos globales. Consulta [Hooks de plugins para exportación offline](#architecture-offline-hooks).
+`npm run build:offline` (`scripts/build-offline.js`, esbuild) compila `js/offline.js` en un único IIFE, `dist/js/offline-bundle.js`. Las exportaciones que hace el wrapper (`lib/exportPresentation.js`) lo copian a `_resources/`, junto con `css/` (fuentes reescritas hacia CDN), las instantáneas `oldcss/<version>/` necesarias, `reveal.css`, `translate.js` y `translations.json`. El HTML generado incrusta el markdown y define `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` y `presenterPluginsPublicServer` antes de cargar el paquete; el bootstrap, el cargador de plugins y `translate.js` se bifurcan según esos globales. Consulta [Hooks de plugins para exportación offline](#architecture-offline-hooks).
 
 ---
 
@@ -333,18 +338,18 @@ Scripts comunes del framework:
 
 | Comando             | Descripción |
 | ------------------- | ----------- |
-| `npm run dev`       | Observador de temas Sass más Vite en localhost. |
-| `npm run serve`     | Observador de temas Sass más Vite con `--host` (LAN). El broker de Reveal Remote está integrado en el mismo servidor; no hay un servidor remoto aparte. |
-| `npm run vite`      | Solo Vite (sin observador de temas). |
-| `npm run relay`     | Relay público de sockets (`REVELATION_PUBLIC_SERVER=1 vite --host`). |
-| `npm run build`     | `vite build` (paquete offline), `build:theme` (Sass a `dist/css`), `build:fonts`. |
-| `npm run tests`     | Pruebas de fixtures del compilador (`tests:generate` para regenerar las referencias). |
+| `npm run dev`       | Observador de temas Sass más el servidor en localhost (`npm start`: recompila `dist/vendor/` y luego `node server/main.js`). `js/` se sirve sin empaquetar, así que un cambio solo requiere recargar la página. |
+| `npm run serve`     | Observador de temas Sass más el servidor con `--host` (LAN). El broker de Reveal Remote está integrado en el mismo servidor; no hay un servidor remoto aparte. |
+| `npm start`         | Solo el servidor (sin observador de temas). |
+| `npm run relay`     | Relay público de sockets (`REVELATION_PUBLIC_SERVER=1 node server/main.js --host`). |
+| `npm run build`     | `build:vendor` (`dist/vendor/` + import map), `build:offline` (paquete sin conexión), `build:theme` (Sass a `dist/css`), `build:fonts`. |
+| `npm run tests`     | Pruebas de fixtures del compilador (`tests:generate` para regenerar las referencias), y después las suites unitarias y de servidor (`tests/README.md`). |
 | `npm run make`      | Genera la estructura base de una presentación en la carpeta `presentations_<key>/` (se crea si no existe). |
 | `npm run fetch-oldcss` | Descarga las instantáneas CSS heredadas en `assets/oldcss/` (también se ejecuta, sin ser fatal, en `npm install`). |
 | `npm run addimages` | Agrega diapositivas de imágenes desde una carpeta (la misma carpeta `presentations_<key>/`). |
 
 ---
 
-`reveal-remote.js` está excluido de git y lo genera el wrapper; en un checkout simple el servidor Vite recurre a servir el `reveal-remote.js.default` versionado para `/reveal-remote.js`.
+`reveal-remote.js` está excluido de git y lo genera el wrapper; en un checkout simple el servidor recurre a servir el `reveal-remote.js.default` versionado para `/reveal-remote.js`.
 
 Para detalles de autoría markdown, usa [revelation/doc/AUTHORING_REFERENCE.md](AUTHORING_REFERENCE.md) y [revelation/doc/METADATA_REFERENCE.md](METADATA_REFERENCE.md).

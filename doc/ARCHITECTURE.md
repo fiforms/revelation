@@ -9,7 +9,7 @@
 * [Request Flow: presentation.html](#architecture-request-flow)
 * [Compiler Pipeline](#architecture-compiler)
 * [Plugin Loader Contract](#architecture-plugin-loader)
-* [Server Surface (vite.plugins.js)](#architecture-server)
+* [Server Surface (server/)](#architecture-server)
 * [Environment Variables](#architecture-env)
 * [Offline / Standalone Bundle](#architecture-offline-bundle)
 * [Themes](#architecture-themes)
@@ -41,8 +41,11 @@ Source layout:
 
 | Path | Role |
 | ---- | ---- |
-| `vite.config.js`, `vite.plugins.js` | Vite config and the server back end (one Vite plugin, `createRevelationPlugin(options)`), which composes the modules in `server/` |
-| `server/*.js` | The server's parts, each a factory that can be required and tested alone: `config` (mode and paths), `presentation-index`, `presentation-watcher`, `media-share`, `thumbnails`, `access-gates`, `presenter-plugins-broker`, `reveal-remote-broker`, `public-relay` |
+| `server/main.js` | The server: plain Node http/https + express (`node server/main.js [--port] [--host]`). Serves the pages listed in `server/pages.js`, `js/`, `dist/vendor/` at `/vendor` and `assets/` at `/`, after the stack from `server/app.js`; everything else is 404 |
+| `server/app.js` | The back end as one express Router (`createRevelationApp(options)`), composed from the other modules in `server/` |
+| `server/pages.js` | The page list and the transform applied when serving one: the speaker-view CSP hash and the import map (with its CSP hash) |
+| `scripts/build-vendor.js`, `scripts/build-offline.js` | esbuild: the npm packages the pages import, as ES modules in `dist/vendor/` plus `importmap.json`; and the offline bundle |
+| `server/*.js` | The server's parts, each a factory that can be required and tested alone: `config` (mode and paths), `presentation-index`, `presentation-watcher`, `server-events`, `media-share`, `thumbnails`, `access-gates`, `presenter-plugins-broker`, `reveal-remote-broker`, `public-relay` |
 | `server/peer-server.js` | Peer pairing HTTP endpoints and the `/peer-commands` socket (master side) |
 | `server/peer-protocol.js` | The peer signature constructions (domains, nonces, sign/verify), shared with the wrapper's follower side |
 | `server/network.js` | `isLoopbackAddress` / `normalizeRemoteAddress` |
@@ -64,7 +67,7 @@ Source layout:
 
 ## Request Flow: presentation.html
 
-1. A deck is opened at `/presentations_<key>/<slug>/` (or `.../index.html`); `vite.plugins.js` rewrites that to `/presentation.html?slug=<slug>&key=<key>` while the browser keeps the original path. (`.../handout` is rewritten to `/handout.html` the same way.)
+1. A deck is opened at `/presentations_<key>/<slug>/` (or `.../index.html`); `server/app.js` rewrites that to `/presentation.html?slug=<slug>&key=<key>` while the browser keeps the original path. (`.../handout` is rewritten to `/handout.html` the same way.)
 2. `presentation.html` is a stub with a Content-Security-Policy (`script-src 'self'` plus one hashed script for Reveal's speaker view, substituted at serve time by the plugin). It loads `/js/translate.js`, `/reveal-remote.js` (sets `window.revealRemoteServer`, `presenterPluginsPublicServer`, `presenterLiveRoomId`) and the module `/js/presentations.js`.
 3. `presentations.js` extracts the key from the URL path, runs the [plugin loader](#architecture-plugin-loader), assembles the Reveal plugin list, creates the `Reveal` instance and calls `loadAndPreprocessMarkdown(deck)` in `js/presentation-bootstrap.js`.
 4. The bootstrap picks the markdown file (`?p=` validated by `sanitizeMarkdownFilename`, default `presentation.md`, relative to the presentation folder), splits front matter, resolves `alternatives:` language files (`?lang=`), selects the theme stylesheet (`/css/<theme>`, or a frozen `oldcss/<version>/` snapshot for decks older than the snapshot breakpoint), merges `macros:` and `imports:`, loads `_media/index.json`, and runs the [compiler](#architecture-compiler).
@@ -114,14 +117,13 @@ window.RevelationPlugins['myplugin'] = {
 
 <a id="architecture-server"></a>
 
-## Server Surface (vite.plugins.js and server/)
+## Server Surface (server/)
 
-The Vite server is the whole back end. The middleware stack in registration order (full detail and trust tiers in the comment banner above `createRevelationPlugin()` in `vite.plugins.js` and in [SECURITY.md](SECURITY.md)); the code for each row lives in the `server/` module named in that file's header:
+`server/main.js` is the whole back end. The middleware stack from `server/app.js`, in registration order (full detail and trust tiers in the comment banner at the top of `server/app.js` and in [SECURITY.md](SECURITY.md)); the code for each row lives in the `server/` module named in that file's header:
 
 | Route | Purpose | Gate |
 | ----- | ------- | ---- |
-| `/__open-in-editor` | Vite built-in (spawns an editor); blocked | 404 for everyone |
-| sandbox-origin check | `Origin: null` (any sandboxed iframe) refused; Vite CORS is off | 403 except `/peer/*` |
+| sandbox-origin check | `Origin: null` (any sandboxed iframe) refused; no CORS headers | 403 except `/peer/*` |
 | `/media-share/<token>` | Range-capable stream of a file registered by Electron | 192-bit token |
 | `/css/reveal.js/dist` | Reveal base CSS | none |
 | `/publish/<key>.html`, `.rev` | URL-publish screens for LAN browsers/TVs | 64-bit key in filename |
@@ -134,18 +136,20 @@ The Vite server is the whole back end. The middleware stack in registration orde
 | `/presentations_<key>/`, `/plugins_<key>/` (custom path mode) | Static presentation and plugin trees | key in path |
 | `/thumbs_<key>/<slug>/<file>` (custom path mode) | ffmpeg 320px JPEG thumbnails, cached in `.thumbs/` | key in path |
 | `/admin/**` | The wrapper's `http_admin/` UI | loopback |
+| then, in `server/main.js` | the pages, `/js/**`, `/vendor/**`, `assets/`; anything else a plain-text 404 | none |
 
 ---
 
-Three Socket.IO servers share the one HTTP server, each on its own `path` (they use the default `/` namespace; there are no custom namespaces):
+Four Socket.IO servers share the one HTTP server, each on its own `path` (they use the default `/` namespace; there are no custom namespaces):
 
 | Path | File | Purpose | Auth |
 | ---- | ---- | ------- | ---- |
 | `/socket.io` | `server/reveal-remote-broker.js` | Reveal Remote broker: `presenter`, `remote`, `follower` roles | channel UUIDs |
 | `/presenter-plugins-socket` | `server/presenter-plugins-broker.js` | Collaboration plugin rooms (`presenter-plugin:join` / `presenter-plugin:event`) | room id only |
 | `/peer-commands` | `server/peer-server.js` | Master-to-follower slide-sync commands | RSA-signed bearer token |
+| `/server-events-socket` | `server/server-events.js` | Live-reload notices to pages (receive-only; browser side `js/server-events.js`) | same origin only |
 
-The plugin also watches the presentations directory (chokidar) and pushes Vite HMR custom events: `reload-presentations`, `presentations-index-updated`, `reload-media`. `presentations/index.json` (library list) and `_media/index.json` (media sidecar aggregate) are generated here.
+The app also watches the presentations directory (chokidar, `server/presentation-watcher.js`) and pushes `reload-presentations`, `presentations-index-updated` and `reload-media` over `/server-events-socket`. A builder save that leaves the file unchanged is announced too, on request from the wrapper (parent-port message `presentation-saved`). A live presentation waits for the next slide change before reloading unless the deck is saved twice on the same slide; the builder preview reloads at once (`setHotReloading()` in `js/presentations.js`). `presentations/index.json` (library list) and `_media/index.json` (media sidecar aggregate) are generated here.
 
 **Public relay mode** (`REVELATION_PUBLIC_SERVER=1`, `--public-server`, or `npm run relay`) registers only `/socket.io`, `/presenter-plugins-socket`, `/_remote/ui/**` and a liveness string at `/`; everything else is 404 and no presentations directory is needed. See `doc/dev/PUBLIC_RELAY.md` in the outer repository.
 
@@ -164,7 +168,7 @@ The plugin also watches the presentations directory (chokidar) and pushes Vite H
 | `USER_DATA_DIR` | Wrapper userData: peer config and follower store, `publish/`, local index cache |
 | `REVELATION_GUI=1` | Electron mode: css from `dist/css`, index cache in userData, no README-deck generation |
 | `REVELATION_PUBLIC_SERVER=1` | Public relay mode |
-| `VITE_HTTPS_CERT`, `VITE_HTTPS_KEY` | Enable HTTPS in `vite.config.js` |
+| `VITE_HTTPS_CERT`, `VITE_HTTPS_KEY` | Enable HTTPS (paths to the PEM files; the names are left from when the server was Vite) |
 
 Without the overrides, the first `revelation/presentations_*` folder is used; `scripts/init-presentations.js` creates one at `npm install`. That folder name is the access key and is git-ignored.
 
@@ -174,7 +178,7 @@ Without the overrides, the first `revelation/presentations_*` folder is used; `s
 
 ## Offline / Standalone Bundle
 
-`npm run vite:build` builds only `js/offline.js` into one IIFE, `dist/js/offline-bundle.js`. Exports made by the wrapper (`lib/exportPresentation.js`) copy it to `_resources/`, together with `css/` (fonts rewritten to CDN), needed `oldcss/<version>/` snapshots, `reveal.css`, `translate.js` and `translations.json`. The generated HTML embeds the markdown and sets `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` and `presenterPluginsPublicServer` before loading the bundle; the bootstrap, plugin loader and `translate.js` branch on those globals. See [Offline Export Plugin Hooks](#architecture-offline-hooks).
+`npm run build:offline` (`scripts/build-offline.js`, esbuild) builds `js/offline.js` into one IIFE, `dist/js/offline-bundle.js`. Exports made by the wrapper (`lib/exportPresentation.js`) copy it to `_resources/`, together with `css/` (fonts rewritten to CDN), needed `oldcss/<version>/` snapshots, `reveal.css`, `translate.js` and `translations.json`. The generated HTML embeds the markdown and sets `window.offlineMarkdown`, `__offlinePluginList`, `revealRemoteServer` and `presenterPluginsPublicServer` before loading the bundle; the bootstrap, plugin loader and `translate.js` branch on those globals. See [Offline Export Plugin Hooks](#architecture-offline-hooks).
 
 ---
 
@@ -330,18 +334,18 @@ Common framework scripts:
 
 | Command             | Description |
 | ------------------- | ----------- |
-| `npm run dev`       | Sass theme watcher plus Vite on localhost. |
-| `npm run serve`     | Sass theme watcher plus Vite with `--host` (LAN). The Reveal Remote broker is embedded in the same server; there is no separate remote server. |
-| `npm run vite`      | Vite only (no theme watcher). |
-| `npm run relay`     | Public socket relay (`REVELATION_PUBLIC_SERVER=1 vite --host`). |
-| `npm run build`     | `vite build` (offline bundle), `build:theme` (Sass to `dist/css`), `build:fonts`. |
-| `npm run tests`     | Compiler fixture tests (`tests:generate` to regenerate references). |
+| `npm run dev`       | Sass theme watcher plus the server on localhost (`npm start`: rebuilds `dist/vendor/`, then `node server/main.js`). `js/` is served unbundled, so an edit needs only a page reload. |
+| `npm run serve`     | Sass theme watcher plus the server with `--host` (LAN). The Reveal Remote broker is embedded in the same server; there is no separate remote server. |
+| `npm start`         | The server only (no theme watcher). |
+| `npm run relay`     | Public socket relay (`REVELATION_PUBLIC_SERVER=1 node server/main.js --host`). |
+| `npm run build`     | `build:vendor` (`dist/vendor/` + import map), `build:offline` (offline bundle), `build:theme` (Sass to `dist/css`), `build:fonts`. |
+| `npm run tests`     | Compiler fixture tests (`tests:generate` to regenerate references), then the unit and server suites (`tests/README.md`). |
 | `npm run make`      | Scaffold a presentation into the `presentations_<key>/` folder (created if missing). |
 | `npm run fetch-oldcss` | Download the legacy CSS snapshots into `assets/oldcss/` (also runs, non-fatally, on `npm install`). |
 | `npm run addimages` | Append image slides from folder input (same `presentations_<key>/` folder). |
 
 ---
 
-`reveal-remote.js` is git-ignored and generated by the wrapper; in a bare checkout the Vite server falls back to serving the tracked `reveal-remote.js.default` for `/reveal-remote.js`.
+`reveal-remote.js` is git-ignored and generated by the wrapper; in a bare checkout the server falls back to serving the tracked `reveal-remote.js.default` for `/reveal-remote.js`.
 
 For markdown authoring details, use [revelation/doc/AUTHORING_REFERENCE.md](AUTHORING_REFERENCE.md) and [revelation/doc/METADATA_REFERENCE.md](METADATA_REFERENCE.md).

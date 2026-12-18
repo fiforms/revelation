@@ -20,7 +20,7 @@ The paths worth exposing through a proxy are:
 | `/_remote/ui/` | Static UI for the Reveal Remote phone/tablet controller |
 | `/presentations_<key>/` | Optional — proxy only if you want to serve full presentations over the public URL |
 
-Everything else (Vite UI assets, etc.) can be proxied or left unproxied depending on your needs.
+Everything else (the app's pages and scripts, etc.) can be proxied or left unproxied depending on your needs.
 
 ---
 

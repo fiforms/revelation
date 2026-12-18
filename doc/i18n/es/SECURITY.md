@@ -1,7 +1,7 @@
 # Modelo de seguridad
 
 Los niveles de confianza que este software pretende hacer cumplir en la superficie HTTP/WebSocket
-creada por [`../vite.plugins.js`](../vite.plugins.js) (con los módulos de [`../server/`](../server/)) y en el wrapper Electron
+creada por [`../server/main.js`](../server/main.js) y la pila de [`../server/app.js`](../server/app.js) (con los demás módulos de [`../server/`](../server/)) y en el wrapper Electron
 que la controla: qué puede hacer cada nivel y dónde residen realmente los límites en el código.
 
 Este documento describe únicamente el modelo. Los hallazgos de auditoría que se midieron
@@ -81,7 +81,7 @@ parte del modelo, no una brecha en él.
   [`../server/network.js`](../server/network.js). Se usa para `/admin`,
   `/peer/status`, `*/index.json` y la compuerta de origen del sandbox. Los comandos a
   los seguidores no se envían por HTTP en absoluto: el proceso principal se los entrega al
-  proceso de Vite mediante `parentPort`, de modo que ninguna página web puede alcanzar esa ruta.
+  proceso del servidor mediante `parentPort`, de modo que ninguna página web puede alcanzar esa ruta.
 - **Secreto en la ruta de la URL** — `/presentations_<key>/`, `/plugins_<key>/`,
   `/thumbs_<key>/`, `/publish/<publishKey>.html`, `/media-share/<token>`.
   No son enumerables: `serve-static` no genera listados de directorios y
@@ -100,9 +100,9 @@ parte del modelo, no una brecha en él.
   el servidor y están vinculados al seguidor al que se emitieron.
 - **Indicador de funcionalidad** — todo el árbol `/peer/*` responde 403 a menos que
   `config.mdnsPublish === true`.
-- **Dirección de enlace** — en modo `localhost` Vite se inicia sin `--host`, de modo que
+- **Dirección de enlace** — en modo `localhost` el servidor se inicia sin `--host`, de modo que
   nada salvo loopback puede conectarse. El servidor de API en :8900 siempre
-  está enlazado a `127.0.0.1` y su puerto predeterminado queda fuera del rango de reserva de Vite.
+  está enlazado a `127.0.0.1` y su puerto predeterminado queda fuera del rango que el servidor local explora en busca de un puerto libre.
 - **CSP** — `presentation.html` incluye
   `script-src 'self'; object-src 'none'; base-uri 'self'`, que es lo que evita que el
   marcado inyectado se convierta en ejecución de código (consulta F3 en CHANGELOG.md).
@@ -125,8 +125,10 @@ parte del modelo, no una brecha en él.
 
 | Ruta | Accesible por | Compuerta |
 |---|---|---|
-| `/`, `/presentation.html`, `/presentations.html`, `/@fs/*`, `/node_modules/*` | T3 | ninguna (raíz del servidor de desarrollo de Vite) |
-| `/css/**`, `/oldcss/<ver>/**` | T3 | ninguna (temas compilados desde la raíz de Vite y `assets/`; sin secretos) |
+| `/`, `/presentations.html`, `/presentation.html`, `/handout.html`, `/media-library.html` | T3 | ninguna — las páginas listadas en `server/pages.js`. No se sirve nada más de la raíz del proyecto: ni `node_modules`, `server/`, `scripts/`, `package.json` ni otro código fuente; cualquier otra ruta es un 404 en texto plano (sin respaldo HTML) |
+| `/js/**`, `/vendor/**` | T3 | ninguna (los módulos del navegador y el paquete vendor compilado desde paquetes npm; sin secretos) |
+| `/css/**`, `/oldcss/<ver>/**` | T3 | ninguna (temas compilados desde `dist/css` o `css/`, y `assets/`; sin secretos) |
+| `/reveal-remote.js` | T3 | ninguna — lo genera el wrapper: las URL de los servidores de sockets y `presenterLiveRoomId` (consulta la tabla de secretos) |
 | `/pip.html`, `/js/pip*.js` | T3 | ninguna, pero la página valida su propia entrada e incluye una CSP (consulta "Mecanismos de aplicación en uso"); no lo sirve el relay público |
 | `/presentations_<key>/**` | T1 | clave en la ruta |
 | `/plugins_<key>/**` | T1 | solo en modo de ruta personalizada; clave en la ruta — **sirve el código fuente de plugins del lado del servidor** (F7, abierto) |
@@ -144,6 +146,7 @@ parte del modelo, no una brecha en él.
 | `/socket.io` (Reveal Remote) | T3 | ninguna; UUID por canal |
 | `/peer-commands` | T4 | bearer RSA, token vinculado a un seguidor registrado |
 | `/presenter-plugins-socket` | T2c | solo el id de sala — **abierto por diseño**, consulta [la excepción de colaboración](#open-collaboration-plugins--accepted-design) |
+| `/server-events-socket` | T3, solo mismo origen | `Origin` debe coincidir con `Host` (se permite que falte `Origin`); solo recepción: el servidor envía los avisos de recarga del observador de archivos (`reload-presentations` {slug, mdFile}, `presentations-index-updated`, `reload-media` {filePath}) e ignora lo que envíe un cliente (`server/server-events.js`) |
 | `http://127.0.0.1:8900/api/**` | T0 + clave | enlace a loopback + `key` |
 
 ---
@@ -215,7 +218,7 @@ servirá:
 Todo lo demás devuelve un `404` simple. El modo no protege con compuertas las funciones
 de la máquina local: **nunca las registra**: no hay presentaciones, plugins, miniaturas
 (por lo tanto, ni `ffmpeg`), tokens de medios, `/publish`, `/admin`, `/peer/*`, `index.json`,
-vigilancia de archivos ni raíz estática de Vite ni `/@fs`. `peerServer.attachSocketServer()` y el middleware `/peer/*`
+vigilancia de archivos ni las páginas y scripts de la aplicación. `peerServer.attachSocketServer()` y el middleware `/peer/*`
 tampoco se montan, ya que el emparejamiento de peers se autentica contra un `config.json` que un
 relay no tiene por qué contener. El directorio de presentaciones nunca se resuelve,
 así que un relay no necesita ningún dato de presentaciones en disco.
@@ -225,8 +228,9 @@ no hay nada detrás de la compuerta a lo que acceder. No ejecutes un relay en el
 normal de la aplicación intentando bloquear con un firewall las rutas adicionales: usa este modo.
 
 Verificado contra un servidor real con 36 sondeos que cubren las rutas permitidas,
-la raíz estática y los archivos fuente de Vite, `/@fs` y los escapes por recorrido de rutas, cada
-ruta de la máquina local y los tres servidores Socket.IO.
+las páginas de la aplicación, los archivos fuente y las rutas del servidor de desarrollo, los escapes por recorrido de rutas, cada
+ruta de la máquina local y los tres servidores Socket.IO. (Los sondeos son de cuando la aplicación se ejecutaba sobre Vite;
+ahora `tests/server/relay.test.cjs` fija la misma superficie.)
 
 ---
 
@@ -248,7 +252,7 @@ Dos consecuencias que conviene enunciar con claridad, porque es fácil subestima
   de la corrección F3 esto significaba rotar `config.key`, lo que además rompía todos los enlaces
   compartidos y todas las URL publicadas.)
 - **La sala está limitada a la LAN de forma predeterminada, pero no tiene por qué.** El tráfico permanece en
-  el servidor Vite de esta máquina a menos que esté habilitada la opción *Route Live Features Through the Public Server*
+  el servidor local de esta máquina a menos que esté habilitada la opción *Route Live Features Through the Public Server*
   en Settings, que lo traslada a un relay público de internet; en ese
   punto un participante ya no necesita estar en tu red, solo poseer el
   id de sala.
