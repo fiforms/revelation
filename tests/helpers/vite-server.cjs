@@ -11,13 +11,22 @@
 // relay (public relay mode), gui (default true), key, standalone (serve the temp dir as a standalone
 // presentations_<key> folder instead of a custom path), debounceMs (index rebuild debounce),
 // ffmpegBin (path), quiet (default true: mute the plugin's console output while the server runs).
-// Returns { base, port, key, dirs: { presentations, userData, admin, plugins }, posted, send,
-// parentPort, setFfmpegBin, lanUrl, close }.
+// Returns { impl, base, port, key, dirs: { presentations, userData, admin, plugins }, posted, send,
+// parentPort, setFfmpegBin, lanUrl, subscribe, close }.
+//   impl          'vite'. A harness for a replacement server returns the same shape with its own name,
+//                 so the server suites run unchanged against both (see TODO.md, "Replace the Vite dev
+//                 server at runtime"); tests branch on it only for deliberately different behaviour.
 //   posted        messages the server sent to the "main process" (parentPort.postMessage)
 //   send          deliver a message as the Electron main process would (parentPort 'message')
 //   lanUrl        http://<non-loopback IPv4>:<port>, or null on a machine without one. Requests made
 //                 through it arrive from a non-loopback address, so the loopback-only gates apply.
 //                 (tests/unit/access-gates.test.cjs checks the gates without needing a LAN interface.)
+//   subscribe(base?) connect to the server's push channel the way a page does, from `base` (default
+//                 loopback; pass lanUrl to connect as a LAN viewer). Resolves to
+//                 { received, next(event, predicate?, timeoutMs?), close() }, where received is every
+//                 { event, data } so far and next() waits for the first matching one not yet consumed.
+//                 Today the channel is Vite's HMR websocket (`vite-hmr` subprotocol + its token);
+//                 only this function knows that.
 // Nothing here launches Electron. close() releases everything the plugin started.
 const fs = require('fs');
 const os = require('os');
@@ -50,6 +59,59 @@ async function loadViteConfig(vite) {
   const configFile = path.join(REVELATION_ROOT, 'vite.config.js');
   const loaded = await vite.loadConfigFromFile({ command: 'serve', mode: 'development' }, configFile, REVELATION_ROOT);
   return { ...loaded.config, plugins: [], configFile: false };
+}
+
+// Vite's HMR channel: a websocket at the base path with the `vite-hmr` subprotocol and the per-server
+// token that Vite otherwise injects into /@vite/client. Our events arrive as { type: 'custom', event, data }.
+function subscribeHmr(base, token) {
+  const url = `${base.replace(/^http/, 'ws')}/?token=${encodeURIComponent(token)}`;
+  const ws = new WebSocket(url, 'vite-hmr');
+  const received = [];
+  let consumed = 0;
+  const waiters = new Set();
+
+  const deliver = () => {
+    for (const waiter of [...waiters]) {
+      for (let i = consumed; i < received.length; i += 1) {
+        if (!waiter.match(received[i])) continue;
+        consumed = i + 1;
+        waiters.delete(waiter);
+        clearTimeout(waiter.timer);
+        waiter.resolve(received[i]);
+        break;
+      }
+    }
+  };
+
+  const sub = {
+    received,
+    next(event, predicate = () => true, timeoutMs = 8000) {
+      return new Promise((resolve, reject) => {
+        const waiter = { match: (m) => m.event === event && predicate(m.data), resolve };
+        waiter.timer = setTimeout(() => {
+          waiters.delete(waiter);
+          reject(new Error(`no "${event}" event within ${timeoutMs} ms; received: ${JSON.stringify(received)}`));
+        }, timeoutMs);
+        waiters.add(waiter);
+        deliver();
+      });
+    },
+    close() { try { ws.close(); } catch { /* already closed */ } }
+  };
+
+  return new Promise((resolve, reject) => {
+    const fail = () => reject(new Error(`could not subscribe to server events at ${url}`));
+    ws.addEventListener('error', fail, { once: true });
+    ws.addEventListener('message', (e) => {
+      let msg;
+      try { msg = JSON.parse(String(e.data)); } catch { return; }
+      // Vite greets every client with { type: 'connected' }: from then on it will receive broadcasts.
+      if (msg.type === 'connected') { ws.removeEventListener('error', fail); resolve(sub); return; }
+      if (msg.type !== 'custom') return;
+      received.push({ event: msg.event, data: msg.data });
+      deliver();
+    });
+  });
 }
 
 async function startServer({
@@ -119,8 +181,10 @@ async function startServer({
   await server.listen();
   const port = server.httpServer.address().port;
   const lan = lanAddress();
+  const subscriptions = new Set();
 
   return {
+    impl: 'vite',
     base: `http://127.0.0.1:${port}`,
     port,
     key,
@@ -130,7 +194,13 @@ async function startServer({
     parentPort,
     setFfmpegBin(bin) { currentFfmpeg = bin; },
     lanUrl: lan ? `http://${lan}:${port}` : null,
+    async subscribe(base = `http://127.0.0.1:${port}`) {
+      const sub = await subscribeHmr(base, server.config.webSocketToken);
+      subscriptions.add(sub);
+      return sub;
+    },
     async close() {
+      for (const sub of subscriptions) sub.close();
       await server.close();
       if (quiet) { console.log = realLog; console.warn = realWarn; }
       fs.rmSync(tmp, { recursive: true, force: true });

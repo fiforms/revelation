@@ -44,12 +44,15 @@ closes. That is what the tests build on.
 
 `helpers/vite-server.cjs` builds the plugin from explicit options (no `process.env`, no `process.parentPort`), loads the
 settings from `vite.config.js`, and starts Vite on an ephemeral port with throwaway directories. It returns
-`{ base, dirs, send, posted, parentPort, setFfmpegBin, lanUrl, close }`; `send()` delivers a message as the Electron main
-process would.
+`{ impl, base, dirs, send, posted, parentPort, setFfmpegBin, lanUrl, subscribe, close }`; `send()` delivers a message as the
+Electron main process would, and `subscribe(base?)` connects to the server's push channel as a page does (today Vite's HMR
+websocket; only the helper knows that). `impl` is `'vite'`: a harness for a replacement server returns the same shape so
+these suites run unchanged against it (TODO.md in the wrapper, "Replace the Vite dev server at runtime").
 
 | File | Covers |
 |------|--------|
 | `custom-gui.test.cjs` | the wrapper's configuration end to end: index generation and cache, loopback gates from a real non-loopback address, `Origin: null`, URL rewrites, CSP hash, `/media-share`, `/thumbs`, `/publish`, `/admin`, watcher-driven reindexing |
+| `serving-contract.test.cjs` | what Vite provides implicitly and the pages rely on: every page is HTML; the whole script/module/stylesheet graph of each page resolves (bare specifiers only through an import map) with the right types; run-time assets (translations, themes, `/oldcss`); presentation-file types, `Cache-Control`, ETag/Last-Modified 304s, Range and HEAD; reload events (`reload-presentations`, `presentations-index-updated`, `reload-media`) from loopback and the LAN; loopback gates under `?raw`/`?import`/...; no path escapes the served trees. The last section pins the Vite-only surface (project root, `node_modules`, `/@vite/client`, the 200 HTML fallback for missing files) and expects 404 from any other `impl`. Standalone file serving is skipped under Vite (the harness folder is outside Vite's root). `/css/` checks need `npm run build:theme` and are skipped with a diagnostic otherwise |
 | `pip.test.cjs` | `pip.html` as served: strict CSP, no inline script, modules served; (also listed in the relay 404 surface) |
 | `relay.test.cjs` | public relay mode: deny-by-default 404 surface, no peer endpoints, remote UI, both sockets |
 | `sockets.test.cjs` | Reveal Remote broker and presenter-plugin rooms through the full server |
