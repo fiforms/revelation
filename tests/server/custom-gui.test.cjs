@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { startServer } = require('../helpers/vite-server.cjs');
+const { startServer } = require('../helpers/server.cjs');
 
 const TOKEN = 'a'.repeat(48);
 const MEDIA = Buffer.from('0123456789abcdefghij'); // 20 bytes: ranges are easy to verify

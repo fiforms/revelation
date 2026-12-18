@@ -1,7 +1,11 @@
-// Starts a REAL Vite dev server with the REVELation plugin on an ephemeral port, against throwaway
-// directories, in this process. The plugin is built with createRevelationPlugin(options) (see
-// vite.plugins.js and server/config.js), so nothing here touches process.env or process.parentPort:
-// any number of servers, in any mode, can run in one test process.
+// Starts a REAL REVELation server on an ephemeral port, against throwaway directories, in this
+// process. Two implementations behind one interface, so every tests/server/ suite runs against both:
+//   plain  server/main.js (Node http + express) — what the app runs
+//   vite   Vite's dev server with vite.plugins.js — kept until Vite is removed
+// Chosen by REVELATION_TEST_SERVER (default: plain); `npm run tests` runs the server suites once per
+// implementation. Both build the app with explicit options (server/config.js, server/app.js), so
+// nothing here touches process.env or process.parentPort and any number of servers, in any mode,
+// can run in one test process.
 //
 //   const srv = await startServer({ files: { 'demo/presentation.md': '# hi' } });
 //   await fetch(`${srv.base}/presentations_${srv.key}/index.json`);
@@ -10,31 +14,32 @@
 // Options: files / pluginFiles / adminFiles (relative path -> content, written to the temp dirs),
 // relay (public relay mode), gui (default true), key, standalone (serve the temp dir as a standalone
 // presentations_<key> folder instead of a custom path), debounceMs (index rebuild debounce),
-// ffmpegBin (path), quiet (default true: mute the plugin's console output while the server runs).
+// ffmpegBin (path), quiet (default true: mute the server's console output while it runs), impl
+// (override the environment's choice).
 // Returns { impl, base, port, key, dirs: { presentations, userData, admin, plugins }, posted, send,
 // parentPort, setFfmpegBin, lanUrl, subscribe, close }.
-//   impl          'vite'. A harness for a replacement server returns the same shape with its own name,
-//                 so the server suites run unchanged against both (see TODO.md, "Replace the Vite dev
-//                 server at runtime"); tests branch on it only for deliberately different behaviour.
+//   impl          'plain' or 'vite'; tests branch on it only for deliberately different behaviour
 //   posted        messages the server sent to the "main process" (parentPort.postMessage)
 //   send          deliver a message as the Electron main process would (parentPort 'message')
 //   lanUrl        http://<non-loopback IPv4>:<port>, or null on a machine without one. Requests made
 //                 through it arrive from a non-loopback address, so the loopback-only gates apply.
 //                 (tests/unit/access-gates.test.cjs checks the gates without needing a LAN interface.)
-//   subscribe(base?) connect to the server's push channel the way a page does, from `base` (default
-//                 loopback; pass lanUrl to connect as a LAN viewer). Resolves to
-//                 { received, next(event, predicate?, timeoutMs?), close() }, where received is every
-//                 { event, data } so far and next() waits for the first matching one not yet consumed.
-//                 Today the channel is Vite's HMR websocket (`vite-hmr` subprotocol + its token);
-//                 only this function knows that.
-// Nothing here launches Electron. close() releases everything the plugin started.
+//   subscribe(base?, { origin }?) connect to /server-events-socket as a page does, from `base`
+//                 (default loopback; pass lanUrl to connect as a LAN viewer). Resolves to
+//                 { received, next(event, predicate?, timeoutMs?), close() }: received is every
+//                 { event, data } so far; next() waits for the first matching one not yet consumed.
+// Nothing here launches Electron. close() releases everything the server started.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { io } = require('socket.io-client');
 
 const REVELATION_ROOT = path.resolve(__dirname, '..', '..');
 const KEY = 'testkey1';
+const IMPLS = ['plain', 'vite'];
+const DEFAULT_IMPL = process.env.REVELATION_TEST_SERVER || 'plain';
+if (!IMPLS.includes(DEFAULT_IMPL)) throw new Error(`REVELATION_TEST_SERVER must be one of ${IMPLS.join(', ')}`);
 
 function lanAddress() {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -53,19 +58,35 @@ function writeTree(root, files) {
   }
 }
 
-// vite.config.js minus its plugin: the real server settings (cors, aliases, warmup) apply, and the
-// harness supplies a plugin instance configured from options instead of from the environment.
-async function loadViteConfig(vite) {
-  const configFile = path.join(REVELATION_ROOT, 'vite.config.js');
-  const loaded = await vite.loadConfigFromFile({ command: 'serve', mode: 'development' }, configFile, REVELATION_ROOT);
-  return { ...loaded.config, plugins: [], configFile: false };
+// The plain server's pages need dist/vendor (gitignored, built by `npm run build:vendor`). Build it
+// when missing. Test files run in parallel processes, so build into a private directory and rename
+// it into place; whoever loses the race discards its copy.
+let vendorReady = null;
+function ensureVendor() {
+  vendorReady ??= (async () => {
+    const { buildVendor, OUT_DIR } = require('../../scripts/build-vendor.js');
+    if (fs.existsSync(path.join(OUT_DIR, 'importmap.json'))) return;
+    const tmp = `${OUT_DIR}.tmp-${process.pid}`;
+    await buildVendor({ outDir: tmp, quiet: true });
+    try {
+      fs.renameSync(tmp, OUT_DIR);
+    } catch {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  })();
+  return vendorReady;
 }
 
-// Vite's HMR channel: a websocket at the base path with the `vite-hmr` subprotocol and the per-server
-// token that Vite otherwise injects into /@vite/client. Our events arrive as { type: 'custom', event, data }.
-function subscribeHmr(base, token) {
-  const url = `${base.replace(/^http/, 'ws')}/?token=${encodeURIComponent(token)}`;
-  const ws = new WebSocket(url, 'vite-hmr');
+// --- server events ------------------------------------------------------------------------------
+
+function subscribeServerEvents(base, { origin } = {}) {
+  const socket = io(base, {
+    path: '/server-events-socket',
+    transports: ['websocket'],
+    reconnection: false,
+    forceNew: true,
+    ...(origin ? { extraHeaders: { origin } } : {})
+  });
   const received = [];
   let consumed = 0;
   const waiters = new Set();
@@ -83,6 +104,11 @@ function subscribeHmr(base, token) {
     }
   };
 
+  socket.on('server-event', (msg) => {
+    received.push({ event: msg?.event, data: msg?.data });
+    deliver();
+  });
+
   const sub = {
     received,
     next(event, predicate = () => true, timeoutMs = 8000) {
@@ -96,22 +122,46 @@ function subscribeHmr(base, token) {
         deliver();
       });
     },
-    close() { try { ws.close(); } catch { /* already closed */ } }
+    close() { socket.close(); }
   };
 
   return new Promise((resolve, reject) => {
-    const fail = () => reject(new Error(`could not subscribe to server events at ${url}`));
-    ws.addEventListener('error', fail, { once: true });
-    ws.addEventListener('message', (e) => {
-      let msg;
-      try { msg = JSON.parse(String(e.data)); } catch { return; }
-      // Vite greets every client with { type: 'connected' }: from then on it will receive broadcasts.
-      if (msg.type === 'connected') { ws.removeEventListener('error', fail); resolve(sub); return; }
-      if (msg.type !== 'custom') return;
-      received.push({ event: msg.event, data: msg.data });
-      deliver();
-    });
+    socket.once('connect', () => resolve(sub));
+    socket.once('connect_error', (err) => { socket.close(); reject(new Error(`could not subscribe to server events at ${base}: ${err.message}`)); });
   });
+}
+
+// --- the two hosts ------------------------------------------------------------------------------
+
+// vite.config.js minus its plugin: the real server settings (cors, aliases, warmup) apply, and the
+// harness supplies a plugin instance configured from options instead of from the environment.
+async function startVite(options) {
+  const vite = await import('vite');
+  const { createRevelationPlugin } = require('../../vite.plugins.js');
+  const loaded = await vite.loadConfigFromFile(
+    { command: 'serve', mode: 'development' }, path.join(REVELATION_ROOT, 'vite.config.js'), REVELATION_ROOT
+  );
+  const config = { ...loaded.config, plugins: [], configFile: false };
+  const server = await vite.createServer({
+    ...config,
+    root: REVELATION_ROOT,
+    plugins: [createRevelationPlugin(options)],
+    logLevel: 'silent',
+    server: { ...config.server, port: 0, host: '0.0.0.0', strictPort: false },
+    optimizeDeps: { noDiscovery: true, include: [] }
+  });
+  await server.listen();
+  return { port: server.httpServer.address().port, close: () => server.close() };
+}
+
+async function startPlain(options) {
+  await ensureVendor();
+  const { startRevelationServer } = require('../../server/main.js');
+  const server = await startRevelationServer({ port: 0, host: '0.0.0.0', ...options });
+  // Tests write files right after starting; a file added during chokidar's initial scan is never
+  // reported, so wait for it (Vite's slower startup used to hide this).
+  await server.watcherReady;
+  return { port: server.port, close: () => server.close() };
 }
 
 async function startServer({
@@ -124,7 +174,8 @@ async function startServer({
   key = KEY,
   debounceMs = 100,
   ffmpegBin = null,
-  quiet = true
+  quiet = true,
+  impl = DEFAULT_IMPL
 } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'revelation-server-test-'));
   const dirs = {
@@ -167,24 +218,20 @@ async function startServer({
   const realWarn = console.warn;
   if (quiet) { console.log = () => {}; console.warn = () => {}; }
 
-  const vite = await import('vite');
-  const { createRevelationPlugin } = require('../../vite.plugins.js');
-  const config = await loadViteConfig(vite);
-  const server = await vite.createServer({
-    ...config,
-    root: REVELATION_ROOT,
-    plugins: [createRevelationPlugin(options)],
-    logLevel: 'silent',
-    server: { ...config.server, port: 0, host: '0.0.0.0', strictPort: false },
-    optimizeDeps: { noDiscovery: true, include: [] }
-  });
-  await server.listen();
-  const port = server.httpServer.address().port;
+  let host;
+  try {
+    host = impl === 'vite' ? await startVite(options) : await startPlain(options);
+  } catch (err) {
+    if (quiet) { console.log = realLog; console.warn = realWarn; }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw err;
+  }
+  const { port } = host;
   const lan = lanAddress();
   const subscriptions = new Set();
 
   return {
-    impl: 'vite',
+    impl,
     base: `http://127.0.0.1:${port}`,
     port,
     key,
@@ -194,18 +241,18 @@ async function startServer({
     parentPort,
     setFfmpegBin(bin) { currentFfmpeg = bin; },
     lanUrl: lan ? `http://${lan}:${port}` : null,
-    async subscribe(base = `http://127.0.0.1:${port}`) {
-      const sub = await subscribeHmr(base, server.config.webSocketToken);
+    async subscribe(base = `http://127.0.0.1:${port}`, opts) {
+      const sub = await subscribeServerEvents(base, opts);
       subscriptions.add(sub);
       return sub;
     },
     async close() {
       for (const sub of subscriptions) sub.close();
-      await server.close();
+      await host.close();
       if (quiet) { console.log = realLog; console.warn = realWarn; }
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   };
 }
 
-module.exports = { startServer, REVELATION_ROOT, KEY };
+module.exports = { startServer, ensureVendor, REVELATION_ROOT, KEY, IMPLS };

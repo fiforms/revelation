@@ -3,6 +3,7 @@
 // `reload-media` HMR event, and hands the grid to initMediaLibrary() in media-core.js, which
 // does the real work. Requires ?key=<presentations key>.
 import { initMediaLibrary } from './media-core.js';
+import { onServerEvent } from './server-events.js';
 
 const container = document.getElementById('media-grid-container'); // existing div in media-library.html
 const urlParams = new URLSearchParams(window.location.search);
@@ -21,10 +22,8 @@ if (url_key && backLink) {
   backLink.appendChild(a);
 }
 
-// Vite HMR hook (unchanged)
-if (import.meta.hot) {
-  import.meta.hot.on('reload-media', () => location.reload());
-}
+// Reload when a media-library sidecar changes (js/server-events.js).
+onServerEvent('reload-media', () => location.reload());
 
 if(window.electronAPI) {
   const linkBack = document.getElementById('back-link');

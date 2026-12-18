@@ -23,6 +23,7 @@ import { sanitizeMarkdownFilename, isSafeMarkdownPath } from './compiler/compile
 import { marked } from 'marked';
 import { mergeImportedData } from './imports-loader.js';
 import { escapeHTML } from './escape.js';
+import { onServerEvent } from './server-events.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 // ?p= is fetched, so it must be a local .md name (a URL here would render another origin's markdown).
@@ -155,15 +156,13 @@ function isCommentOnlyMarkdown(markdown) {
   return withoutComments.length === 0;
 }
 
-// VITE Hot Reloading Hook
-if (import.meta.hot) {
-  import.meta.hot.on('reload-presentations', (data) => {
-    if(window.location.href.includes(`${data.slug}/handout?`) && mdFile === data.mdFile) {
-      console.log('[HMR] Reloading presentation handout');
-      location.reload();
-    }
-  });
-}
+// Live reload when this handout's markdown changes (js/server-events.js).
+onServerEvent('reload-presentations', (data) => {
+  if(window.location.href.includes(`${data.slug}/handout?`) && mdFile === data.mdFile) {
+    console.log('[server-events] Reloading presentation handout');
+    location.reload();
+  }
+});
 
 const container = document.getElementById('handout-content');
 

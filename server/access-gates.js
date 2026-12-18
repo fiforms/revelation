@@ -19,7 +19,7 @@
 //                              after plugin middlewares with no auth; it spawns an editor process (and
 //                              on Windows a synchronous PowerShell probe) for any existing file, and a
 //                              plain <img> GET from any web page reaches it. Must be mounted first.
-// Mounted by vite.plugins.js in the order documented in its header.
+// Mounted by server/app.js in the order documented in its header.
 const { isLoopbackRequest, normalizeRemoteAddress } = require('./network');
 
 function createSandboxOriginGate() {

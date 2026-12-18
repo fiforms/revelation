@@ -6,13 +6,13 @@
 //
 // Written against the harness interface, not against Vite: requests are plain HTTP, events come
 // from srv.subscribe(), and `srv.impl` is consulted only in the last section, which lists the
-// behaviour that is Vite-only today and what a replacement must answer instead.
+// behaviour that is Vite-only and what the plain server answers instead.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { startServer, REVELATION_ROOT } = require('../helpers/vite-server.cjs');
+const { startServer, REVELATION_ROOT } = require('../helpers/server.cjs');
 
 const PAGES = ['/presentations.html', '/presentation.html', '/handout.html', '/media-library.html', '/pip.html'];
 const SECRET = 'REVELATION-SECRET-OUTSIDE-THE-SERVED-TREES';
@@ -66,6 +66,24 @@ test('/ and every app page are served as HTML (the wrapper waits for text/html o
     assert.strictEqual(res.status, 200, p);
     assert.match(res.headers['content-type'] || '', /^text\/html/, p);
     assert.match(res.body, /<html/i, p);
+  }
+});
+
+test("every inline script a page carries (e.g. an import map) is allowed by that page's CSP", async () => {
+  const crypto = require('crypto');
+  for (const p of PAGES) {
+    const html = (await raw(srv.base, p)).body;
+    const meta = html.match(/<meta\b[^>]*http-equiv=["']Content-Security-Policy["'][^>]*>/i);
+    if (!meta) continue;
+    const policy = meta[0].match(/\bcontent="([^"]*)"/i)[1];
+    const directive = (name) => policy.split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `));
+    const scriptSrc = directive('script-src') || directive('default-src') || '';
+    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (/\bsrc=/.test(m[1])) continue;
+      const hash = `'sha256-${crypto.createHash('sha256').update(m[2]).digest('base64')}'`;
+      assert.ok(scriptSrc.includes(hash) || scriptSrc.includes("'unsafe-inline'"),
+        `${p}: inline <script${m[1]}> is blocked by "${scriptSrc}"`);
+    }
   }
 });
 
@@ -262,11 +280,9 @@ test('presentation files (custom path, as the wrapper runs it): types, caching, 
   await checkPresentationFiles(srv);
 });
 
-test('presentation files in standalone mode get the same treatment', async (t) => {
-  // Standalone mode serves presentations_<key>/ from Vite's root. The harness keeps its folder in a
-  // temp directory (never the checkout), outside that root, so under Vite this cannot pass; it is
-  // here so that a replacement, which must mount the folder explicitly, is held to the same rules.
-  if (srv.impl === 'vite') return t.skip('the Vite harness cannot serve a standalone folder outside its root');
+test('presentation files in standalone mode get the same treatment', async () => {
+  // server/app.js mounts the presentations folder explicitly in both modes (Vite used to serve the
+  // standalone folder from its root, with none of these headers).
   const solo = await startServer({ standalone: true, gui: false, key: 'solo', files: FILES });
   try {
     await checkPresentationFiles(solo);
@@ -333,6 +349,12 @@ test('LAN viewers receive the same reload events (followers reload when the deck
   }
 });
 
+test('a page from another origin cannot listen to the reload events', async () => {
+  await assert.rejects(srv.subscribe(srv.base, { origin: 'http://attacker.example' }), /could not subscribe/);
+  const sameOrigin = await srv.subscribe(srv.base, { origin: srv.base });
+  sameOrigin.close();
+});
+
 // --- 5. Gates and containment -----------------------------------------------------------------
 
 test('loopback-only routes stay closed to the LAN under every query suffix', async (t) => {
@@ -376,9 +398,9 @@ test('no path reaches a file outside the served trees', async () => {
 });
 
 // --- 6. Vite-only behaviour -------------------------------------------------------------------
-// Served today only because Vite's dev server serves its whole root, its own client and an HTML
-// fallback. Nothing in the app needs these. Under Vite they are pinned as they are (so a Vite
-// upgrade that changes them is noticed); a replacement server must answer 404.
+// Served only because Vite's dev server serves its whole root, its own client and an HTML fallback.
+// Nothing in the app needs these. Under Vite they are pinned as they are (so a Vite upgrade that
+// changes them is noticed); the plain server answers 404.
 
 const VITE_ONLY = [
   '/package.json',

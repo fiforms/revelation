@@ -4,10 +4,11 @@
 //     `reload-presentations` {slug, mdFile} per file and one `presentations-index-updated` {changes}
 //   - <slug>/ folder removed: same batch, with mdFile null
 //   - *.json under _media: index.generateMediaIndex() + `reload-media` {filePath}
-// `send(payload)` delivers a Vite HMR payload (server.ws.send in production, a spy in tests).
+// `send(payload)` delivers { type: 'custom', event, data } (server/server-events.js in production, a spy in tests).
 // Last-seen content hash per markdown file: cloud-sync clients often touch files (mtime/attributes)
 // without changing them; those events are dropped so they do not trigger rebuilds or reloads.
-// close() stops chokidar and any pending timers. Created by vite.plugins.js (configureServer).
+// close() stops chokidar and any pending timers. ready() resolves when chokidar's initial scan is done
+// (start() returns the same promise). Created by server/app.js (start).
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -127,8 +128,10 @@ function createPresentationWatcher({
     }
   };
 
+  let readyPromise = Promise.resolve();
+
   function start() {
-    if (watcher) return;
+    if (watcher) return readyPromise;
     watcher = chokidar.watch(presentationsDir, {
       ignored: /(^|[/\\])\../, // Ignore dotfiles
       persistent: true,
@@ -137,6 +140,10 @@ function createPresentationWatcher({
     });
 
     seedHandle = setImmediate(() => seedMdContentHashes(presentationsDir));
+    // Until chokidar's initial scan ends, a new file counts as already there (ignoreInitial) and is
+    // never reported. Exposed so tests (and anything else that writes right after start) can wait.
+    const active = watcher;
+    readyPromise = new Promise((resolve) => active.once('ready', resolve));
 
     watcher
       .on('add', (filePath) => triggerReload('add', filePath))
@@ -157,6 +164,7 @@ function createPresentationWatcher({
           scheduleMdRebuild();
         }
       });
+    return readyPromise;
   }
 
   async function close() {
@@ -170,7 +178,7 @@ function createPresentationWatcher({
     if (active) await active.close();
   }
 
-  return { start, close };
+  return { start, close, ready: () => readyPromise };
 }
 
 module.exports = { createPresentationWatcher, DEFAULT_DEBOUNCE_MS };

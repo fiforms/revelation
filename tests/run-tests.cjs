@@ -277,17 +277,27 @@ async function main() {
   }
 }
 
-// tests/unit/*.test.cjs exercise the server/ modules directly; tests/server/*.test.cjs start real Vite
-// servers. node --test runs each file in its own process.
+// tests/unit/*.test.cjs exercise the server/ modules directly (once); tests/server/*.test.cjs start
+// real servers and run once per implementation (tests/helpers/server.cjs: plain, then vite).
+// node --test runs each file in its own process.
 function runServerTests() {
-  const files = ['unit', 'server'].flatMap((name) => {
+  const list = (name) => {
     const dir = path.join(ROOT, name);
     return fs.readdirSync(dir).filter((f) => f.endsWith('.test.cjs')).sort().map((f) => path.join(dir, f));
-  });
-  process.stdout.write(`\nServer tests (${files.length} file(s))\n`);
+  };
   const passthrough = process.argv.slice(2).filter((a) => a.startsWith('--test-'));
-  const result = spawnSync(process.execPath, ['--test', ...passthrough, ...files], { stdio: 'inherit' });
-  if (result.status !== 0) process.exitCode = 1;
+  const runs = [
+    { label: 'Unit tests', files: list('unit'), env: {} },
+    { label: 'Server tests: plain server (server/main.js)', files: list('server'), env: { REVELATION_TEST_SERVER: 'plain' } },
+    { label: 'Server tests: Vite dev server (vite.plugins.js)', files: list('server'), env: { REVELATION_TEST_SERVER: 'vite' } }
+  ];
+  for (const run of runs) {
+    process.stdout.write(`\n${run.label} (${run.files.length} file(s))\n`);
+    const result = spawnSync(process.execPath, ['--test', ...passthrough, ...run.files], {
+      stdio: 'inherit', env: { ...process.env, ...run.env }
+    });
+    if (result.status !== 0) process.exitCode = 1;
+  }
 }
 
 main().then(() => {

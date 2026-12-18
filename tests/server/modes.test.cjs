@@ -7,7 +7,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const { io } = require('socket.io-client');
-const { startServer } = require('../helpers/vite-server.cjs');
+const { startServer } = require('../helpers/server.cjs');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TOKEN = 'ab'.repeat(24);

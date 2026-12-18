@@ -16,6 +16,7 @@ import { parseFrontMatter } from './frontmatter.js';
 import { escapeHTML } from './escape.js';
 import { collectPluginPresentationParams } from './plugin-url-params.js';
 import { isSafeMarkdownPath } from './compiler/compiler-utils.js';
+import { onServerEvent } from './server-events.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const url_key = urlParams.get('key');
@@ -49,14 +50,12 @@ document.addEventListener('click', (event) => {
   clearSelection();
 });
 
-// VITE Hot Reloading Hook: the server sends one batched notice per index rebuild.
+// Live reload: the server sends one batched notice per index rebuild (js/server-events.js).
 // Refresh the list in place rather than reloading, so scroll position, selection
 // and open menus survive the (sometimes frequent, e.g. cloud sync) file changes.
-if (import.meta.hot) {
-  import.meta.hot.on('presentations-index-updated', (data) => {
-    scheduleSoftRefresh(Array.isArray(data?.changes) ? data.changes : []);
-  });
-}
+onServerEvent('presentations-index-updated', (data) => {
+  scheduleSoftRefresh(Array.isArray(data?.changes) ? data.changes : []);
+});
 
 if(window.electronAPI) {
   window.electronAPI.onShowToast((msg) => {

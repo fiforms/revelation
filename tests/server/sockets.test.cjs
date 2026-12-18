@@ -6,7 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { io } = require('socket.io-client');
-const { startServer } = require('../helpers/vite-server.cjs');
+const { startServer } = require('../helpers/server.cjs');
 
 let srv;
 const sockets = [];

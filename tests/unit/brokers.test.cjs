@@ -1,6 +1,6 @@
 // The two Socket.IO brokers (server/presenter-plugins-broker.js, server/reveal-remote-broker.js) on a
 // plain http.Server: input sanitizers, isolation between broker instances, and shutdown semantics.
-// (tests/server/sockets.test.cjs covers the same protocols through a full Vite server.)
+// (tests/server/sockets.test.cjs covers the same protocols through a full server.)
 const test = require('node:test');
 const assert = require('node:assert');
 const http = require('http');

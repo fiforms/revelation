@@ -3,7 +3,7 @@
 // (S3 in the wrapper's doc/dev/KNOWN_ISSUES.md: a javascript: ?src= used to run in this origin).
 const test = require('node:test');
 const assert = require('node:assert');
-const { startServer } = require('../helpers/vite-server.cjs');
+const { startServer } = require('../helpers/server.cjs');
 
 let srv;
 test.before(async () => { srv = await startServer({ files: { 'demo/presentation.md': '# hi' } }); });

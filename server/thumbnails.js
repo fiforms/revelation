@@ -18,7 +18,7 @@
 //   Media imported before the webp -> jpg switch only has `<file>.thumbnail.webp`; builders always
 //   request `.jpg`, so serve the webp when the jpg is missing. Checks for the jpg itself because in
 //   non-custom mode this runs ahead of Vite's static handler.
-// Created by vite.plugins.js.
+// Created by server/app.js.
 const fs = require('fs');
 const path = require('path');
 

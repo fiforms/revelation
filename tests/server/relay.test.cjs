@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { io } = require('socket.io-client');
-const { startServer, REVELATION_ROOT } = require('../helpers/vite-server.cjs');
+const { startServer, REVELATION_ROOT } = require('../helpers/server.cjs');
 
 let srv;
 test.before(async () => { srv = await startServer({ relay: true }); });

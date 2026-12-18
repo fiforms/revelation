@@ -78,7 +78,7 @@ for (const theme of themes) {
           continue;
         }
         // Strip ?#iefix style suffixes. URLs are relative to the stylesheet, except /css/reveal.js/dist,
-        // which vite.plugins.js mounts from node_modules/reveal.js/dist.
+        // which server/app.js mounts from node_modules/reveal.js/dist.
         const bare = ref.split(/[?#]/)[0];
         const target = bare.startsWith('reveal.js/dist/')
           ? path.join(ROOT, 'node_modules', bare)

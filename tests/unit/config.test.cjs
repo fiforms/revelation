@@ -101,7 +101,7 @@ test('ffmpegBin is read lazily, from an option (value or function) or the env ob
 test('rootDir is the revelation folder and adminDir defaults to empty', () => {
   const c = resolveServerConfig({ env: {}, argv: [], publicRelay: true });
   assert.strictEqual(c.rootDir, REVELATION_ROOT);
-  assert.ok(require('fs').existsSync(path.join(c.rootDir, 'vite.plugins.js')));
+  assert.ok(require('fs').existsSync(path.join(c.rootDir, 'server', 'main.js')));
   assert.strictEqual(c.adminDir, '');
   assert.strictEqual(resolveServerConfig({ env: { ADMIN_DIR_OVERRIDE: '/a' }, argv: [], publicRelay: true }).adminDir, '/a');
 });

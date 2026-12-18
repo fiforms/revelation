@@ -9,11 +9,13 @@
 // no peer endpoints, no file watching, and no Vite static root. What remains is the two socket
 // namespaces and the static remote-control UI, none of which touch this machine's files or config.
 //
-// configurePublicRelayServer(server, { rootDir, presenterPlugins, revealRemote })
-//   `server` is the Vite dev server; the two brokers come from the other server/*-broker.js files.
-//   Called by vite.plugins.js (configureServer) instead of building the normal middleware stack.
+// createPublicRelayRouter({ rootDir }) -> an express Router: deny-by-default, then the remote UI.
+//   server/app.js uses it instead of the normal stack and attaches only the two relay brokers.
+//   Mounted first by either host, so nothing reaches Vite's static root or server/main.js's pages.
+// logPublicRelay() prints the startup banner.
 const fs = require('fs');
 const path = require('path');
+const express = require('express');
 const serveStatic = require('serve-static');
 const { PRESENTER_PLUGINS_SOCKET_PATH } = require('./presenter-plugins-broker');
 const { REVEAL_REMOTE_SOCKET_PATH } = require('./reveal-remote-broker');
@@ -26,15 +28,13 @@ const PUBLIC_RELAY_SOCKET_PATHS = [REVEAL_REMOTE_SOCKET_PATH, PRESENTER_PLUGINS_
 // server-ui/index.html references nothing outside its own directory.
 const PUBLIC_RELAY_UI_PREFIX = '/_remote/ui';
 
-function configurePublicRelayServer(server, { rootDir, presenterPlugins, revealRemote }) {
+function createPublicRelayRouter({ rootDir }) {
   const remoteUiDir = path.resolve(rootDir, 'node_modules/reveal.js-remote/server-ui');
+  const router = express.Router();
 
-  // FIRST middleware, so it runs ahead of Vite's own static handling. Without
-  // it Vite would serve the project root and /@fs/ to the internet.
-  //
-  // Deny by default: anything not explicitly allowed gets a flat 404, with no
-  // hint as to whether the path exists.
-  server.middlewares.use((req, res, next) => {
+  // Deny by default: anything not explicitly allowed gets a flat 404, with no hint as to whether
+  // the path exists.
+  router.use((req, res, next) => {
     let pathname = '';
     try {
       pathname = new URL(req.url || '', 'http://localhost').pathname;
@@ -61,21 +61,24 @@ function configurePublicRelayServer(server, { rootDir, presenterPlugins, revealR
   });
 
   if (fs.existsSync(remoteUiDir)) {
-    server.middlewares.use(PUBLIC_RELAY_UI_PREFIX, serveStatic(remoteUiDir, { fallthrough: false }));
+    router.use(PUBLIC_RELAY_UI_PREFIX, serveStatic(remoteUiDir, { fallthrough: false }));
   } else {
     console.warn(`⚠ Remote UI directory missing: ${remoteUiDir}`);
   }
-
-  // The two relay socket paths. Peer pairing is deliberately NOT mounted
-  // (neither peerServer.middleware for /peer/* nor peerServer.attachSocketServer()
-  // for /peer-commands): it authenticates against this machine's config.json,
-  // which a relay neither has nor should have.
-  presenterPlugins.attach(server.httpServer);
-  revealRemote.attach(server.httpServer);
-
-  console.log('🔒 PUBLIC RELAY MODE');
-  console.log(`   serving: ${PUBLIC_RELAY_SOCKET_PATHS.join(', ')}, ${PUBLIC_RELAY_UI_PREFIX}/`);
-  console.log('   disabled: presentations, plugins, thumbnails, media, admin, peer endpoints, file watching, Vite static root');
+  // Nothing in this router falls through: a request the UI mount does not find is its 404.
+  router.use((req, res) => {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('404 Not Found');
+  });
+  return router;
 }
 
-module.exports = { configurePublicRelayServer, PUBLIC_RELAY_SOCKET_PATHS, PUBLIC_RELAY_UI_PREFIX };
+// Peer pairing is deliberately NOT mounted in this mode (neither /peer/* nor /peer-commands): it
+// authenticates against this machine's config.json, which a relay neither has nor should have.
+function logPublicRelay() {
+  console.log('🔒 PUBLIC RELAY MODE');
+  console.log(`   serving: ${PUBLIC_RELAY_SOCKET_PATHS.join(', ')}, ${PUBLIC_RELAY_UI_PREFIX}/`);
+  console.log('   disabled: presentations, plugins, thumbnails, media, admin, peer endpoints, file watching, static root');
+}
+
+module.exports = { createPublicRelayRouter, logPublicRelay, PUBLIC_RELAY_SOCKET_PATHS, PUBLIC_RELAY_UI_PREFIX };

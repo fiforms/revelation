@@ -25,6 +25,7 @@ import RevealRemoteZoomSync from 'reveal.js-remote/plugin/remotezoomsync.js';
 import SlideLabels from './slide-labels/plugin.js';
 
 import { loadAndPreprocessMarkdown } from './presentation-bootstrap.js';
+import { onServerEvent, serverEventsAvailable } from './server-events.js';
 import { isSafeMarkdownPath } from './compiler/compiler-utils.js';
 import { revealTweaks, initVideoSync } from './tweaks.js';
 import { contextMenu, sendPresentationToPeers, closePresentationsOnPeers } from './contextmenu.js';
@@ -1062,8 +1063,8 @@ if (window.parent && window.parent !== window) {
 
 
 function setHotReloading() {
-  // VITE Hot Reloading Hook
-  if (!import.meta.hot) return false;
+  // Live reload when this deck's markdown changes (js/server-events.js; inert in offline exports).
+  if (!serverEventsAvailable()) return false;
   let reloadPending = false;
 
   const fadeAndReload = () => {
@@ -1116,7 +1117,7 @@ function setHotReloading() {
     fadeAndReload();
   };
 
-  import.meta.hot.on('reload-presentations', (data) => {
+  onServerEvent('reload-presentations', (data) => {
     if (!window.location.href.includes(`${data.slug}/`) || mdFile !== data.mdFile) return;
     if (reloadPending) return;
     reloadPending = Date.now();

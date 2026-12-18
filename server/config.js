@@ -1,7 +1,7 @@
 // server/config.js — decides which mode the REVELation server runs in and where its files live.
 // Pure: reads only the `options` object and the `env`/`argv` it is given (default: process.env and
 // process.argv), so tests can describe a server without touching the process environment.
-// Used by vite.plugins.js (createRevelationPlugin) and tests/helpers/vite-server.cjs.
+// Used by server/app.js (and so by server/main.js and vite.plugins.js) and tests/helpers/server.cjs.
 //
 // resolveServerConfig(options) -> {
 //   mode: 'relay' | 'custom' | 'standalone',

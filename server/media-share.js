@@ -5,7 +5,7 @@
 //   those two message types (returns true when it handled one, false for anything else).
 //   The real file path is never exposed: clients only see the 48-hex-char token (192 bits, a random
 //   path secret, trust tier T2 in doc/SECURITY.md). Range requests are supported so video scrubbing works.
-// Created by vite.plugins.js; mounted as the second middleware of the stack.
+// Created by server/app.js; mounted early in its stack (after the opaque-origin gate).
 const fs = require('fs');
 
 const MEDIA_TOKEN_RE = /^[a-f0-9]{48}$/;

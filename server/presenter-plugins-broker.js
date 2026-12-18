@@ -7,9 +7,9 @@
 // id regexes, payload must be an object).
 //
 // createPresenterPluginsBroker() -> { attach(httpServer), close() }
-//   attach is idempotent per broker; close() disconnects every client (called when the Vite server
-//   closes; it leaves the HTTP server itself to Vite). Created by vite.plugins.js and, in public relay
-//   mode, by server/public-relay.js.
+//   attach is idempotent per broker; close() disconnects every client (called when the server
+//   closes; it leaves the HTTP server itself to its owner). Created by server/app.js (in every mode,
+//   relay included).
 const { Server } = require('socket.io');
 
 const PRESENTER_PLUGINS_SOCKET_PATH = '/presenter-plugins-socket';

@@ -19,7 +19,7 @@
  * - sanitization: `./compiler/html-sanitization.js`
  * - DOM-only helper widgets: `./loader-dom.js`
  */
-import convertSmartQuotes from './smart-quotes';
+import convertSmartQuotes from './smart-quotes.js';
 import { getElectronAPI } from './electron-api.js';
 import { preprocessMarkdown, extractFrontMatter } from './compiler/markdown-compiler.js';
 import { mergeImportedData } from './imports-loader.js';

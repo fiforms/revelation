@@ -1,6 +1,6 @@
 // Master side of the peer protocol: the /peer/* HTTP endpoints, the
 // /peer-commands Socket.IO server (its own `path`, default namespace), and the store of
-// paired followers. Mounted by vite.plugins.js via createPeerServer(); never mounted in
+// paired followers. Mounted by server/app.js via createPeerServer(); never mounted in
 // public relay mode.
 //
 // Protocol v2 (doc/dev/PEERING.md in the wrapper repo):
