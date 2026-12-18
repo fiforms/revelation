@@ -3,7 +3,13 @@
  * sendPresentationToPeers()/closePresentationsOnPeers() used by that menu and by presentations.js
  * for the phone-remote buttons. Peer commands go through window.electronAPI.sendPeerCommand
  * (Electron) or, in the PIP window iframe, postMessage to pip.html's parent handler.
+ * The pushed URL is this page's own (buildPeerShareUrl): followers open it with
+ * remoteMultiplexId to follow. Plugin presentation params (getPresentationUrlParams, e.g.
+ * credit_ccli's ?ccli=<licence>) are added when the page's URL lacks them: the desktop opens
+ * presentation windows with them already, a page opened another way (the Android app) does not.
  */
+import { collectPluginPresentationParams } from './plugin-url-params.js';
+
 export function contextMenu(deck) {
     document.addEventListener('contextmenu', function (e) {
       e.preventDefault();
@@ -170,13 +176,27 @@ function getPeerShareUrl() {
     const entry = presentations[baseUrl] || presentations[canonicalBaseUrl];
     const multiplexId = entry?.multiplexId;
     if (!multiplexId) return null;
-
-    const joiner = canonicalBaseUrl.includes('?') ? '&' : '?';
-    return `${canonicalBaseUrl}${joiner}remoteMultiplexId=${multiplexId}`;
+    return buildPeerShareUrl(canonicalBaseUrl, multiplexId, collectPluginPresentationParams(window.AppConfig || {}));
   } catch (err) {
     console.warn('Failed to read remote share link from local storage.', err);
     return null;
   }
+}
+
+// baseUrl (lang/variant already stripped) + params the URL does not carry yet + remoteMultiplexId.
+export function buildPeerShareUrl(baseUrl, multiplexId, pluginParams = {}) {
+  let url = baseUrl;
+  try {
+    const parsed = new URL(baseUrl);
+    for (const [key, value] of Object.entries(pluginParams)) {
+      if (!parsed.searchParams.has(key)) parsed.searchParams.set(key, value);
+    }
+    url = parsed.toString();
+  } catch {
+    // Not an absolute URL: push it as it is.
+  }
+  const joiner = url.includes('?') ? '&' : '?';
+  return `${url}${joiner}remoteMultiplexId=${multiplexId}`;
 }
 
 function stripPeerModeParams(url) {
