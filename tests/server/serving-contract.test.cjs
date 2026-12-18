@@ -308,6 +308,24 @@ test('editing a presentation pushes reload-presentations, then one presentations
   }
 });
 
+test('a save that leaves the file unchanged is announced on request from the main process', async () => {
+  // The watcher drops writes that change nothing; Electron posts presentation-saved instead, so
+  // a second Ctrl+S still reaches a live presentation (js/presentations.js reloads on it).
+  const sub = await srv.subscribe();
+  try {
+    srv.send({ type: 'presentation-saved', slug: 'demo', mdFile: 'presentation.md' });
+    const reload = await sub.next('reload-presentations');
+    assert.deepStrictEqual(reload.data, { slug: 'demo', mdFile: 'presentation.md' });
+    srv.send({ type: 'presentation-saved', slug: 42, mdFile: 'presentation.md' });
+    srv.send({ type: 'presentation-saved', slug: 'demo' });
+    await sleep(200);
+    assert.strictEqual(sub.received.filter((e) => e.event === 'reload-presentations').length, 1,
+      'malformed messages are ignored');
+  } finally {
+    sub.close();
+  }
+});
+
 test('a non-default markdown file carries its own name; deleting one is announced as unlink', async () => {
   const sub = await srv.subscribe();
   try {

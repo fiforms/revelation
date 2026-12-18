@@ -9,8 +9,9 @@
  * markdown and calls deck.initialize) -> tweaks/context menu.
  * Also here: the builder-preview postMessage bridge (token-gated, ?builderPreview=1), the
  * inter-presentation `.md` link handler, notes/teleprompter pane behavior (?variant=notes |
- * notesteleprompter), next-slide preview, and the Vite HMR hot-reload hook
- * (`reload-presentations`, deferred while media is playing).
+ * notesteleprompter), next-slide preview, and live reload on `reload-presentations`
+ * (js/server-events.js): the builder preview reloads at once; other windows wait for the
+ * next slide change unless the deck is saved twice on the same slide; never while media plays.
  * URL switches handled across the runtime: variant, lang, p, remoteMultiplexId, builderPreview,
  * noShuffle, noTransitions, forceControls, exportMode, media (plus any plugin-contributed params, see plugin-url-params.js).
  */
@@ -1106,72 +1107,77 @@ function setHotReloading() {
     return false;
   };
 
+  // Which slide a pending reload was armed on: a second save while still on it reloads now.
+  let pendingSlide = null;
+  const currentSlide = () => {
+    const i = window.deck?.getIndices?.() || {};
+    return `${i.h ?? 0}/${i.v ?? 0}`;
+  };
+
   const tryReload = () => {
     if (!reloadPending) return;
     if (isAnyMediaPlaying()) {
-      console.log('[HMR] Media is playing, deferring reload to next slide change');
+      console.log('[reload] Media is playing, deferring reload to next slide change');
       return;
     }
-    console.log('[HMR] Reloading presentation');
+    console.log('[reload] Reloading presentation');
     reloadPending = false;
+    pendingSlide = null;
     fadeAndReload();
   };
 
+  // The builder preview reloads at once. Any other window (a live presentation, a peer
+  // follower) keeps showing the old content until the slide changes, so saving an edit to
+  // slide 20 doesn't flash the screen showing slide 10. Saving again without the slide
+  // having moved means "update what is on screen": reload now.
   onServerEvent('reload-presentations', (data) => {
     if (!window.location.href.includes(`${data.slug}/`) || mdFile !== data.mdFile) return;
-    if (reloadPending) return;
-    reloadPending = Date.now();
-
-    if (isRemoteFollower) {
-      // Don't reload immediately — wait for the next navigation event from the
-      // presenter so the follower reloads in sync rather than mid-slide.
-      console.log('[HMR] Follower: deferring reload to next navigation');
+    const here = currentSlide();
+    if (builderPreviewMode || (reloadPending && pendingSlide === here)) {
+      reloadPending = true;
+      tryReload();
       return;
     }
-
-    // Try to reload immediately, but if media is playing, defer
-    tryReload();
+    reloadPending = true;
+    pendingSlide = here;
+    console.log('[reload] Deferring reload to next slide change (save again to reload now)');
   });
 
-  // For all modes: hook into slidechanged to attempt reload when media stops
+  // Local navigation (and follower navigation that the hook below let through).
   if (window.deck) {
     window.deck.on('slidechanged', () => {
       tryReload();
     });
   }
 
-  // Followers: hook into RevealRemote so the reload fires on the next
-  // incoming multiplex navigation rather than immediately.
+  // Followers: reload instead of applying an incoming navigation to another slide, so the
+  // new content appears with the move rather than after it. A sync that stays on the same
+  // slide (fragments, a re-sent state) is applied normally.
   // Must be deferred to deck.on('ready') — getPlugin() returns undefined
   // if called before deck.initialize() has completed.
   if (isRemoteFollower) {
     window.deck.on('ready', () => {
       const remotePlugin = window.deck.getPlugin('RevealRemote');
       if (!remotePlugin) {
-        console.warn('[HMR] Follower: RevealRemote plugin not found; deferred reload will not work');
+        console.warn('[reload] Follower: RevealRemote plugin not found; deferred reload will not work');
         return;
       }
       if (!remotePlugin.onBeforeSync) {
-        console.warn('[HMR] Follower: RevealRemote missing onBeforeSync hook; is node_modules up to date?');
+        console.warn('[reload] Follower: RevealRemote missing onBeforeSync hook; is node_modules up to date?');
         return;
       }
-      remotePlugin.onBeforeSync(async () => {
+      remotePlugin.onBeforeSync(async (data) => {
         if (!reloadPending) return; // undefined → proceed normally
-
-        // Check if media is playing before reloading
+        const target = data?.state;
+        if (!target || `${target.indexh ?? 0}/${target.indexv ?? 0}` === currentSlide()) return;
         if (isAnyMediaPlaying()) {
-          console.log('[HMR] Follower: media is playing, deferring reload to next navigation');
+          console.log('[reload] Follower: media is playing, deferring reload to next navigation');
           return;
         }
-
-        let currentTime = Date.now();
-        if (currentTime - reloadPending < 3000) {
-          console.log('[HMR] Follower: onBeforeSync triggered but reload already pending — ignoring');
-          return; // too soon since reload was triggered, likely same navigation event
-        }
-        // Fade then reload; return false to suppress this navigation
-        // (we're about to reload anyway).
-        console.log('[HMR] Follower: navigation received while reload pending — fading and reloading');
+        // Fade then reload; return false to suppress this navigation (the reloaded
+        // page picks up the presenter's current slide when it reconnects).
+        console.log('[reload] Follower: navigation received while reload pending — fading and reloading');
+        reloadPending = false;
         await new Promise((resolve) => {
           const cover = document.getElementById('screen-cover');
           if (!cover || !cover.classList.contains('faded-out')) { resolve(); return; }
@@ -1189,5 +1195,4 @@ function setHotReloading() {
     });
   }
 }
-
 })();

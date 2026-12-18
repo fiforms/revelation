@@ -16,6 +16,8 @@
 // Creating the app reads the configuration and nothing else; start() does the work. Each instance
 // owns its state (tokens, sockets, watcher), so several can live in one process (the tests do).
 // Options beyond server/config.js: parentPort (default process.parentPort), indexRebuildDebounceMs.
+// Parent-port messages: media tokens (server/media-share.js), peer commands (server/peer-server.js)
+// and {type:'presentation-saved', slug, mdFile} (an unchanged save -> `reload-presentations`).
 //
 // THE STACK, in order (TRUST TIERS T0..T4 are defined in doc/SECURITY.md):
 //   #  route / purpose                                         trust gate
@@ -203,12 +205,22 @@ function createRevelationApp(options = {}) {
   let parentListener = null;
   let started = false;
 
+  // The builder saved a file without changing it (Ctrl+S again). The watcher drops writes
+  // that leave the content as it was, so tell open pages directly: a live presentation
+  // treats a second save on the same slide as "reload now" (js/presentations.js).
+  function announceSaved({ slug, mdFile }) {
+    if (typeof slug !== 'string' || typeof mdFile !== 'string') return;
+    if (!slug || !mdFile || slug.length > 512 || mdFile.length > 1024) return;
+    serverEvents.send({ type: 'custom', event: 'reload-presentations', data: { slug, mdFile } });
+  }
+
   function start(httpServer) {
     if (started) return watcher ? watcher.ready() : Promise.resolve();
     started = true;
     if (parentPort) {
       parentListener = ({ data }) => {
         if (!data || typeof data !== 'object') return;
+        if (data.type === 'presentation-saved') { announceSaved(data); return; }
         if (!mediaShare.handleParentMessage(data)) peerServer.handleParentMessage(data);
       };
       parentPort.on('message', parentListener);
